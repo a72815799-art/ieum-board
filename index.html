@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8a4b32">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="이음랩 현황판">
+<script src="gh-shim.js"></script>
+<title>이음랩 현황판 2</title>
+<meta name="claude:search" content="이음랩 사무실을 건물 단면으로 보여 주는 현황판. 층을 눌러 대표실·비서실·총괄·개발실·품질팀·신사업 발굴팀·AI 회의실·블로그·도구 검색팀·자료 보관실로 들어가 카드 현황, 정할 것, 총괄과의 대화, 예약 업무 상태를 본다. 크림색 바탕에 둥근 손글씨 제목의 사무실 그림 같은 화면.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6e8c9,#1c1914);--pn:light-dark(#fffdf7,#28241d);--ln:light-dark(#d6ccb8,#4a4337);--ink:light-dark(#24211b,#f1e9d8);--mu:light-dark(#5d594f,#b9ae99);--red:light-dark(#b3261e,#ff8a80);--blue:light-dark(#2f5d8f,#8db8e8);--gold:light-dark(#c9a15a,#d9b672);--grn:light-dark(#2e6b30,#86c98a);--wall:light-dark(#e9d3a6,#3a3226);--roof:light-dark(#8a4b32,#6e3d2a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,5vw,44px)}h2{font-size:30px}h3{font-size:22px}h4{font-size:18px;margin-top:12px}
+a{color:var(--blue)}
+button,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ln);background:var(--pn);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+textarea{width:100%;min-height:88px;font-size:16px;padding:10px;border-radius:10px;border:2px solid var(--ln);background:var(--pn)}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,4vw) 48px;display:flex;flex-direction:column;gap:18px}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.top h1{flex:1 1 220px}
+#beat{border-radius:999px;padding:8px 16px;font-weight:700;background:var(--grn);color:#fff}
+#beat.bad{background:var(--red)}#beat.unk{background:var(--mu)}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;background:var(--pn);border:2px solid var(--ln);text-decoration:none;color:var(--ink)}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#note{margin:0;font-size:14px;color:var(--mu)}
+#note.warn{color:var(--red);font-weight:700}
+main{display:flex;flex-direction:column;gap:18px}
+.pn{background:var(--pn);border:2px solid var(--ln);border-radius:14px;padding:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.muted{color:var(--mu)}.red{color:var(--red);font-weight:700}.small{font-size:14px}
+.bld{display:grid;grid-template-columns:minmax(0,1fr);max-width:880px;width:100%;margin:0 auto}
+.roof{height:48px;background:var(--roof);clip-path:polygon(6% 100%,50% 0,94% 100%);display:flex;align-items:flex-end;justify-content:center;color:#fff;font-family:"Do Hyeon",sans-serif;font-size:22px;padding-bottom:6px}
+.fl{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;background:var(--wall);border:3px solid var(--roof);border-top:0;padding:8px 10px;text-decoration:none;color:var(--ink);min-height:60px}
+.fl:hover{filter:brightness(1.04)}
+.fl .no{font-family:"Do Hyeon",sans-serif;font-size:22px;text-align:center;background:var(--pn);border-radius:10px;padding:6px 0}
+.fl .nm{font-family:"Do Hyeon",sans-serif;font-size:26px}
+.fl .win{display:flex;gap:5px;flex-wrap:wrap;max-width:150px;justify-content:flex-end}
+.fl .win i{width:18px;height:22px;border-radius:3px;background:light-dark(#fff3c4,#f3d77a);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
+.fl .win i.off{background:light-dark(#b9a985,#2a251c)}
+.rms{display:flex;flex-wrap:wrap;gap:8px}
+.rm{flex:1 1 170px;display:flex;flex-direction:column;gap:1px;background:var(--pn);border:2px solid var(--ln);border-radius:10px;padding:5px 10px;text-decoration:none;color:var(--ink);min-height:44px}
+a.rm:hover{border-color:var(--blue)}
+.rm .nm{font-family:"Do Hyeon",sans-serif;font-size:20px;line-height:1.15}
+.rm .small{font-size:13px;line-height:1.3}
+.rm.off{opacity:.62;background:transparent;border-style:dashed}
+.teams{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.depts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.dept{border:2px dashed var(--ln);border-radius:10px;padding:8px;text-align:center;font-size:14px}
+.prog{border-top:1px solid var(--ln);padding:6px 0}
+.notice{background:var(--bg);border-left:4px solid var(--gold);padding:8px 12px;border-radius:6px;margin:8px 0 0}
+.files{max-height:560px;overflow:auto}
+.fr{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;border-top:1px solid var(--ln)}
+.vw{margin:6px 0 10px;padding:8px;border:1px solid var(--ln);border-radius:10px;background:var(--bg)}
+.vw pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;font-size:13px;margin:6px 0 0}
+.resv{width:100%;height:480px;border:1px solid var(--ln);border-radius:8px;background:#fff;margin-top:6px}
+.fl.off{opacity:.62}.fl.off .nm::after,.rm.off .nm::after{content:" · 준비 중";font-size:16px;font-family:"Noto Sans KR",sans-serif;color:var(--mu)}
+.ground{height:14px;background:var(--roof);border-radius:0 0 8px 8px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.num{background:var(--pn);border:2px solid var(--ln);border-radius:12px;padding:10px 12px}
+.num b{display:block;font-family:"Do Hyeon",sans-serif;font-size:34px;font-weight:400;line-height:1}
+.num.hot{border-color:var(--red)}.num.hot b{color:var(--red)}
+.bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--ln)}
+.bar span{display:block;height:100%}
+.lane{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:10px;align-items:center;margin:6px 0}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mu)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.cd{border-top:1px solid var(--ln);padding:10px 0;display:flex;flex-direction:column;gap:4px}
+.cd:first-of-type{border-top:0}
+.cd .h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.cd .n{font-family:"Do Hyeon",sans-serif;font-size:20px}
+.tag{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;background:var(--bg);border:1px solid var(--ln);overflow-wrap:anywhere}
+.tag.r{background:var(--red);color:#fff;border-color:var(--red)}
+.tag.b{background:var(--blue);color:#fff;border-color:var(--blue)}
+details summary{cursor:pointer;color:var(--blue);min-height:32px;display:flex;align-items:center}
+details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;max-height:280px;overflow:auto;font-size:14px}
+.dec{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px;margin:8px 0;font-size:15px}
+.dec dt{color:var(--mu)}.dec dd{margin:0;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.opn{text-align:left;border:0;padding:0;background:none;min-height:44px}
+.msgs{display:flex;flex-direction:column;gap:12px;max-height:560px;overflow:auto;padding-right:4px}
+.m{border-radius:12px;padding:10px 12px;border:1px solid var(--ln);background:var(--bg)}
+.m .u{font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap}
+.m .a{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.m.al{border-color:var(--red)}
+.m.hid{opacity:.5}
+.att{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.att button,.att a{min-height:40px;padding:0 10px;font-size:14px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);display:inline-flex;align-items:center;gap:4px;text-decoration:none;color:inherit;max-width:100%;overflow-wrap:anywhere}
+.att img{display:block;max-width:100%;max-height:320px;border-radius:8px;border:1px solid var(--ln);margin-top:4px}
+.chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--bg);overflow-wrap:anywhere;max-width:100%}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.m .meta{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;font-size:13px;color:var(--mu)}
+.m .meta button{min-height:36px;padding:0 10px;font-size:14px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0}
+.steps span{text-align:center;font-size:13px;padding:6px 2px;border-radius:8px;background:var(--bg);border:1px solid var(--ln)}
+.steps span.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.steps span.done{background:light-dark(#d8e4f0,#2c3a4a)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.flow .st{background:var(--bg);border:2px solid var(--ln);border-radius:12px;padding:10px 14px}
+.flow .st.q{border-style:dashed;color:var(--mu)}
+.flow .ar{font-size:22px;color:var(--mu)}
+.desk{width:180px;flex:none}
+@media(max-width:600px){h2{font-size:26px}.fl{grid-template-columns:44px minmax(0,1fr);padding:6px}.rm{flex-basis:140px}.fl .win{display:none}.fl .nm{font-size:22px}.lane{grid-template-columns:56px minmax(0,1fr) 32px}.desk{width:120px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 3차 PC 동기화 */
+.pst-w{overflow-x:auto}.pst{border-collapse:collapse;width:100%;font-size:14px}.pst th,.pst td{border:1px solid var(--ln);padding:5px 8px;text-align:left;vertical-align:top}
+.pst thead th{background:var(--bg)}.pst tr.gh th{background:var(--wall);font-size:13px}.pst th.it{font-weight:600;overflow-wrap:anywhere;max-width:220px}
+.pst td.ok{background:light-dark(#e3f1e1,#1f3320)}.pst td.df{background:light-dark(#fbe3df,#3b2220)}.pst td.wn,.wn{background:light-dark(#fdf0c8,#3a3218)}
+.pst .small{font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<h1>이음랩 현황판</h1>
+<span id="beat" class="unk" role="status">관리 프로그램 확인 중</span>
+</header>
+<nav aria-label="방 이동">
+<a href="#bldg">전체 보기</a><a href="#main">대표실</a><a href="#sec">비서실</a><a href="#hq">총괄</a><a href="#dev">개발실</a><a href="#qa">품질팀</a>
+</nav>
+<p id="note">불러오는 중…</p>
+<main id="v" aria-live="polite"></main>
+</div>
+<script type="application/json" id="sample">{"note":"지어낸 예시 자료 — 실제 카드 아님","all":{"v":1,"at":"2026-12-16T16:20:00+09:00","pc":"집PC","run":"a1b2c3d4","gen":4,"total":9,"lanes":{"개발":{"진행 중":2,"내가 볼 것":1,"총괄 차례":0,"대기":0,"홀딩":1,"완료":1},"운영":{"진행 중":0,"내가 볼 것":1,"총괄 차례":1,"대기":1,"홀딩":0,"완료":0},"콘텐츠":{"진행 중":0,"내가 볼 것":0,"총괄 차례":0,"대기":1,"홀딩":0,"완료":0}},"cards":[{"card":101,"lane":"개발","what":"가계도 그리기 도구 2단계","who":"개발실(PC)","status":"진행 중","bucket":"진행 중","end":null,"last":"12/16 15:50 개발실: 화면 다듬는 중","next":"12/16 15:50 개발실: 화면 다듬는 중","due":"-","dueKind":"없음","dueDate":null,"updated":"12/16 15:40","room":"family-draw","maker":null,"verifier":null,"quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":{"kind":"세션","text":"이 PC 세션이 하는 중(15:48 갱신)"}},{"card":102,"lane":"개발","what":"상담 연습실 녹음 기능","who":"개발실(PC)","status":"진행 중","bucket":"진행 중","end":null,"last":"12/16 09:10 개발실: 시작","next":"12/16 09:10 개발실: 시작","due":"-","dueKind":"없음","dueDate":null,"updated":"12/16 15:40","room":"practice-room","maker":null,"verifier":null,"quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":{"kind":"없음","text":"하는 세션·앱 대화·다른 PC가 없음(6시간째 변화 없음)"}},{"card":103,"lane":"개발","what":"예약 알림 보내기 정리","who":"개발실(PC)","status":"성화 확인 필요 — 눌러 볼 순서: 알림 켜기 → 시험 보내기","bucket":"내가 볼 것","end":"성화 확인 필요","last":"12/16 15:40 개발실: 2단계 구현 끝, 검증 요청 보냄. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다.  자료: https://example.com/report 🙂","next":"12/16 15:40 개발실: 2단계 구현 끝, 검증 요청 보냄. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다. 화면 폭 390에서 표가 밀리던 것을 고쳤고 긴 글은 접기로 바꿨다.  자료: https://example.com/report 🙂","due":"12/16","dueKind":"오늘","dueDate":null,"updated":"12/16 15:40","room":"-","maker":"claude","verifier":"codex","quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":104,"lane":"개발","what":"블로그 초안 도구","who":"개발실(PC)","status":"완료","bucket":"완료","end":"완료","last":"","next":"","due":"-","dueKind":"없음","dueDate":null,"updated":"12/15 22:10","room":"-","maker":"claude","verifier":"codex","quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":105,"lane":"개발","what":"회의실 자막 저장","who":"개발실(PC)","status":"홀딩","bucket":"홀딩","end":null,"last":"12/10 성화: 1월에 다시","next":"12/10 성화: 1월에 다시","due":"-","dueKind":"없음","dueDate":null,"updated":"12/16 15:40","room":"-","maker":null,"verifier":null,"quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":106,"lane":"운영","what":"질문함 답 정리","who":"총괄","status":"성화 답 필요","bucket":"내가 볼 것","end":null,"last":"","next":"","due":"12/14","dueKind":"지남","dueDate":null,"updated":"12/16 15:40","room":"-","maker":null,"verifier":null,"quality":null,"decide":{"정할것":"질문함 답을 하루 두 번 모아 볼지","지금상황":"답이 늦게 반영되는 일이 이번 주 3번","총괄추천":"오전 9시·오후 6시 두 번 📬","안정하면":"지금처럼 올 때마다 알림"},"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":107,"lane":"운영","what":"PC 예약 업무 점검","who":"총괄","status":"개발 지시","bucket":"대기","end":null,"last":"","next":"","due":"1/13","dueKind":"앞으로","dueDate":null,"updated":"12/16 15:40","room":"-","maker":null,"verifier":null,"quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":108,"lane":"운영","what":"주간 보고 묶기","who":"총괄","status":"부분 완료 — 남은 항목: 표 정리","bucket":"총괄 차례","end":"부분 완료","last":"","next":"","due":"-","dueKind":"없음","dueDate":null,"updated":"12/16 15:40","room":"-","maker":null,"verifier":null,"quality":null,"decide":null,"decided":null,"later":null,"v":3,"rejects":[],"works":null},{"card":109,"lane":"콘텐츠","what":"겨울 방학 안내 글","who":"총괄","status":"대기","bucket":"대기","end":null,"last":"","next":"","due":"다음 주쯤","dueKind":"못 읽음","dueDate":null,"updated":"12/16 15:40","room":"-","maker":null,"verifier":null,"quality":null,"decide":{"정할것":"글 톤을 존댓말로 할지","지금상황":"","총괄추천":"","안정하면":""},"decided":null,"later":null,"v":3,"rejects":[],"works":null}],"정할것":[106,109],"비서실":{"오늘":[103],"지남":[106],"못읽음":[109],"성화답":[106],"예약":[{"name":"IeumChat","state":"실행 중"},{"name":"IeumRelay","state":"정상"},{"name":"이음랩 개발실 감시","state":"확인 못 함"}]},"총괄":[{"msg":"20261216-150100-ab12","at":"2026-12-16T06:01:00Z","text":"녹음 기능 먼저 해 줘","step":"진행 중","cards":[102],"noCard":null,"rejected":0},{"msg":"20261216-152000-ab13","at":"2026-12-16T06:20:00Z","text":"녹음은 휴대폰에서도 되게 해 줘","step":"진행 중","cards":[102],"noCard":null,"rejected":0},{"msg":"20261216-154000-ab14","at":"2026-12-16T06:40:00Z","text":"녹음 파일 이름에 날짜 넣어 줘","step":"진행 중","cards":[102],"noCard":null,"rejected":0},{"msg":"20261216-130000-c101","at":"2026-12-16T04:00:00Z","text":"질문함 답을 언제 모아 보는 게 좋을까?","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-130500-c102","at":"2026-12-16T04:05:00Z","text":"하루 두 번이면 너무 많나?","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-131000-c103","at":"2026-12-16T04:10:00Z","text":"오전 9시는 수업이 있어","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-131500-c104","at":"2026-12-16T04:15:00Z","text":"그럼 오후만 하면 어때?","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-132000-c105","at":"2026-12-16T04:20:00Z","text":"알림은 휴대폰으로 와?","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-132500-c106","at":"2026-12-16T04:25:00Z","text":"좀 더 생각해 볼게","step":"부서에 나눔","cards":[106],"noCard":null,"rejected":0},{"msg":"20261216-100000-ef56","at":"2026-12-16T01:00:00Z","text":"오늘 날씨 어때?","step":"받음","cards":[],"noCard":"카드 없음(답만)","rejected":0},{"msg":"20261216-090000-gh78","at":"2026-12-16T00:00:00Z","text":"카드 999 홀딩해","step":"부서에 나눔","cards":[],"noCard":null,"rejected":1}],"거부":[{"id":"20261216-090010-chat-a1b2","card":999,"why":"카드 999가 없음","from":"총괄 대화","at":"2026-12-16T09:00:10+09:00"},{"id":"20261216-111500-card-end-c3d4","card":104,"why":"만든 AI와 검증한 AI가 같음","from":"개발실 끝냄","at":"2026-12-16T11:15:00+09:00"}],"충돌":[{"card":107,"why":"표와 카드 파일이 둘 다 바뀜 — 카드 쪽 유지","at":"2026-12-16T13:00:00+09:00"}],"직접고침":[],"손고침수":1,"관리":{"pc":"집PC","run":"a1b2c3d4","gen":4,"at":"2026-12-16T16:20:00+09:00"}},"turns":[{"kind":"말","id":"20261216-000100-ab12","at":"2026-12-16T15:01:00+09:00","user":"녹음 기능 먼저 해 줘","status":"답함","answer":"네, 카드 102를 먼저 하도록 개발실에 넘겼어요.\n- 녹음 저장\n- **재생 버튼**\n자세한 것: https://example.com/plan"},{"kind":"알림","id":"알림-1","at":"2026-12-16T15:30:00+09:00","text":"카드 102 멈춤 의심 — '진행 중'인데 6시간 넘게 새 커밋이 없음"},{"kind":"말","id":"20261216-160500-ij90","at":"2026-12-16T16:05:00+09:00","user":"오늘 정할 것 정리해 줘 🙏","status":"답하는 중","answer":""}],"pcs":[{"pc":"집PC","lastSeen":"2026-12-16T16:15:00+09:00","boardAt":"2026-12-16T16:20:00+09:00","devWatchAt":"2026-12-16T16:10:00+09:00"}],"hidden":[],"cleared":null}</script>
+<script type="application/json" id="ps-sample">{"note":"시험용 자료 — 실제 PC 값 아님","envs":[{"v":1,"pc":"HOME-PC","label":"집","at":"2026-12-18T21:40:00+09:00","test":true,"tools":{"node":{"st":"ok","v":"22.11.0"},"git":{"st":"ok","v":"2.47.1"},"gh":{"st":"none"},"claude":{"st":"ok","v":"2.0.14"},"codex":{"st":"none"}},"plugins":{"st":"ok","items":{"review-kit@ieum":{"st":"ok","v":"1.0.0"},"mail-tool@ieum":{"st":"nover","why":"목록에 버전이 없음"}}},"settings":{"전역 규칙":{"st":"ok","hash":"cccccccccccccccccccccccccccccccccccccccc","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/CLAUDE.md":{"st":"ok","hash":"cccccccccccccccccccccccccccccccccccccccc","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/공통규칙.md":{"st":"ok","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/stop-guard.json":{"st":"ok","hash":"6666666666666666666666666666666666666666","pinWhy":"올리지 않은 변경이 있음"}}},{"v":1,"pc":"SCHOOL-PC","label":"학교","at":"2026-12-18T21:41:00+09:00","test":true,"tools":{"node":{"st":"ok","v":"20.18.0"},"git":{"st":"none"},"gh":{"st":"ok","v":"2.63.0"},"claude":{"st":"unknown","why":"where 실행 실패(ETIMEDOUT)"},"codex":{"st":"none"}},"plugins":{"st":"ok","items":{"slide-maker@ieum":{"st":"ok","v":"1.2.0"},"review-kit@ieum":{"st":"ok","v":"2.0.0"}}},"settings":{"전역 규칙":{"st":"ok","hash":"cccccccccccccccccccccccccccccccccccccccc","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/CLAUDE.md":{"st":"ok","hash":"cccccccccccccccccccccccccccccccccccccccc","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/공통규칙.md":{"st":"ok","hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}},"claude-settings/stop-guard.json":{"st":"ok","hash":"5555555555555555555555555555555555555555","pin":{"commit":"1111111111111111111111111111111111111111","branch":"master"}}}}],"pin":{"v":1,"id":"20261218-210500-pin-a1b2","at":"2026-12-18T21:05:00+09:00","base":"HOME-PC","by":"성화(새 현황판)","pcs":["HOME-PC","SCHOOL-PC"],"envAt":{"HOME-PC":"2026-12-18T21:00:00+09:00","SCHOOL-PC":"2026-12-18T21:01:00+09:00"},"tools":{"node":{"k":"fixed","v":"22.11.0","from":"HOME-PC"},"git":{"k":"fixed","v":"2.47.1","from":"HOME-PC"},"gh":{"k":"fixed","v":"2.63.0","from":"SCHOOL-PC"},"claude":{"k":"fixed","v":"2.0.14","from":"HOME-PC"},"codex":{"k":"none"}},"plugins":{"doc-helper@ieum":{"k":"fixed","v":"0.9.0","from":"HOME-PC"}},"settings":{"claude-settings/CLAUDE.md":{"k":"fixed","blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master","from":"HOME-PC"},"claude-settings/stop-guard.json":{"k":"fixed","blob":"5555555555555555555555555555555555555555","commit":"1111111111111111111111111111111111111111","branch":"master","from":"HOME-PC"},"claude-settings/공통규칙.md":{"k":"fixed","blob":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commit":"1111111111111111111111111111111111111111","branch":"master","from":"HOME-PC"},"전역 규칙":{"k":"fixed","blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master","from":"HOME-PC"}}},"req":{"v":1,"id":"20261218-213000-sync-c3d4","at":"2026-12-18T21:30:00+09:00","pin":"20261218-210500-pin-a1b2","by":"성화(새 현황판)","parts":{"HOME-PC":{"tools":{"node":{"v":"22.11.0"},"git":{"v":"2.47.1"},"gh":{"v":"2.63.0"},"claude":{"v":"2.0.14"}},"plugins":{"doc-helper@ieum":{"v":"0.9.0"}},"settings":{"claude-settings/CLAUDE.md":{"blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master"},"claude-settings/stop-guard.json":{"blob":"5555555555555555555555555555555555555555","commit":"1111111111111111111111111111111111111111","branch":"master"},"claude-settings/공통규칙.md":{"blob":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commit":"1111111111111111111111111111111111111111","branch":"master"},"전역 규칙":{"blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master"}}},"SCHOOL-PC":{"tools":{"node":{"v":"22.11.0"},"git":{"v":"2.47.1"},"gh":{"v":"2.63.0"},"claude":{"v":"2.0.14"}},"plugins":{"doc-helper@ieum":{"v":"0.9.0"}},"settings":{"claude-settings/CLAUDE.md":{"blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master"},"claude-settings/stop-guard.json":{"blob":"5555555555555555555555555555555555555555","commit":"1111111111111111111111111111111111111111","branch":"master"},"claude-settings/공통규칙.md":{"blob":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commit":"1111111111111111111111111111111111111111","branch":"master"},"전역 규칙":{"blob":"cccccccccccccccccccccccccccccccccccccccc","commit":"1111111111111111111111111111111111111111","branch":"master"}}}}},"results":{"HOME-PC":{"v":1,"req":"20261218-213000-sync-c3d4","pc":"HOME-PC","at":"2026-12-18T21:32:00+09:00","items":[{"kind":"tools","name":"gh","did":"설치","st":"맞음"},{"kind":"settings","name":"claude-settings/stop-guard.json","did":"손대지 않음","st":"충돌","why":"올리지 않은 변경이 있음 — 덮어쓰지 않음"}]},"SCHOOL-PC":{"v":1,"req":"20261218-213000-sync-c3d4","pc":"SCHOOL-PC","at":"2026-12-18T21:33:00+09:00","items":[{"kind":"tools","name":"git","did":"설치 시도","st":"권한 부족","why":"기존 권한으로 맞출 수 없음 — winget: Access is denied (0x80070005)"},{"kind":"tools","name":"node","did":"변경 시도","st":"실패","why":"winget 실패 — 설치 관리자 종료 코드 1603"}]}}}</script>
+<script>
+{
+const G = { server: "GitHub MCP Server", owner: "a72815799-art", repo: "claude-settings", branch: "master" };
+const P = { all: "전달메모/카드/_모두.json", recent: "전달메모/대화/최근.json", inbox: "전달메모/요청함", hide: "전달메모/대화/숨김", talk: "전달메모/대화/말", req: "전달메모/카드요청", memo: "전달메모/비서/메모" };
+const BUCKETS = ["진행 중", "내가 볼 것", "총괄 차례", "대기", "홀딩", "완료"];
+const BCOL = { "진행 중": "var(--blue)", "내가 볼 것": "var(--red)", "총괄 차례": "var(--gold)", "대기": "#8c8577", "홀딩": "#6b5b8c", "완료": "var(--grn)" };
+const STEPS = ["받음", "부서에 나눔", "진행 중", "결과 보고"];
+const STALE = 20 * 60 * 1000, MAXLEN = 2000;
+// 카드 75: 파일 첨부 — 원본은 비공개 저장소 ieum-attach(JSON, 내용 base64). 한 번에 1MB가 안 올라가 512KB보다 크면 조각으로 나눠 올리고 본 기록을 맨 마지막에 올린다. 종류·한도는 src/attach.mjs와 같은 값.
+const ATW = { owner: G.owner, repo: "ieum-attach", branch: "main" };
+const AT = { max: 5 * 1024 * 1024, part: 512 * 1024, types: { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf", txt: "text/plain", md: "text/markdown", csv: "text/csv" } };
+const extOf = (n) => { const m = String(n || "").toLowerCase().match(/\.([a-z0-9]{1,8})$/); return m ? m[1] : ""; };
+const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
+function safeName(name) {
+  const base = String(name || "").split(/[\\/]/).pop().normalize("NFC"), ext = extOf(base);
+  let stem = base.slice(0, ext ? -(ext.length + 1) : undefined).replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^[._]+/, "").slice(0, 60);
+  if (!stem) stem = "파일";
+  return ext ? `${stem}.${ext}` : stem;
+}
+function checkFile({ name, size }) {
+  const ext = extOf(name);
+  if (!AT.types[ext]) return { ok: false, why: `이 종류(${ext ? "." + ext : "확장자 없음"})는 받지 않아요. 그림(PNG·JPG), PDF, 글(TXT·MD·CSV)만 보낼 수 있어요.` };
+  if (!(size > 0)) return { ok: false, why: "빈 파일이에요." };
+  if (size > AT.max) return { ok: false, why: `파일이 너무 커요(${kb(size)}). ${kb(AT.max)}까지 보낼 수 있어요.` };
+  return { ok: true };
+}
+function attachPath(id, name, prefix = "") { const m = String(id).match(/^(\d{4})(\d{2})\d{2}-/); return `첨부/${m ? m[1] + "-" + m[2] : "기타"}/${String(id).replace(/[^0-9A-Za-z_-]/g, "")}/${prefix}${safeName(name)}.json`; }
+const okAttPath = (p) => /^첨부\/(?:\d{4}-\d{2}|기타)\/[0-9A-Za-z_-]+\/(?:답\/)?[^/]{1,100}\.json$/.test(String(p || ""));
+const partPath = (p, i) => String(p).replace(/[^/]+$/, "") + `조각/${i}.json`;
+function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+async function sha256hex(u8) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", u8)); return Array.from(h, (b) => b.toString(16).padStart(2, "0")).join(""); }
+const SENSITIVE = [/sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{20,}/g, /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g, /AKIA[0-9A-Z]{16}/g, /\b\d{6}-?[1-4]\d{6}\b/g, /(?:\b0|\+82[-. ]?)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b/g, /\b0(?:2|[3-6][1-5])[-. ]?\d{3,4}[-. ]?\d{4}\b/g, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g];
+const mask = (t) => SENSITIVE.reduce((s, re) => s.replace(re, "[가림]"), String(t));
+const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const okUrl = (u) => { try { const x = new URL(u.replace(/&amp;/g, "&")); return x.protocol === "https:" && !!x.hostname; } catch (e) { return false; } };
+const link = (s) => E(s).replace(/https:\/\/[^\s<>"'|)]+/g, (u) => okUrl(u) ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>` : u).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const kst = (d) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 19) + "+09:00";
+const hm = (iso) => { const t = Date.parse(iso || ""); if (!Number.isFinite(t)) return "-"; const k = new Date(t + 9 * 3600000).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
+const rid = (from) => { const k = kst(new Date()); return k.slice(0, 10).replace(/-/g, "") + "-" + k.slice(11, 19).replace(/:/g, "") + (from ? "-" + from : "") + "-" + Math.random().toString(36).slice(2, 6).padEnd(4, "0"); };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+let D = null, live = false, showHidden = false, openCard = null, busy = false, sending = false;
+let picked = null, pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
+const sent = store.get("ieumV2Sent") || {};
+const pend = store.get("ieumV2Pend") || [];
+
+// ---- 커넥터(기존 현황판과 같은 길: GitHub 커넥터로 파일 읽기·파일 하나 만들기) ----
+let MP = null;
+function mcp() { if (!MP) MP = (async () => { try { return window.claude && window.claude.use ? await window.claude.use("mcp") : null; } catch (e) { return null; } })(); return MP; }
+const b64 = (s) => { try { const bin = atob(String(s).replace(/\s+/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); } catch (e) { return ""; } };
+function texts(v, out = [], d = 0) {
+  if (d > 8 || v == null) return out;
+  if (typeof v === "string") { const s = v.trim(); if (!s) return out; out.push(v); if (s[0] === "{" || s[0] === "[") { try { texts(JSON.parse(s), out, d + 1); } catch (e) {} } return out; }
+  if (typeof v !== "object") return out;
+  if (v.encoding === "base64" && typeof v.content === "string") { const t = b64(v.content); if (t) out.push(t); }
+  if (typeof v.blob === "string") { const t = b64(v.blob); if (t) out.push(t); }
+  for (const x of Array.isArray(v) ? v : Object.values(v)) texts(x, out, d + 1);
+  return out;
+}
+async function raw(m, path, w = G) { return texts(await m.callTool(G.server, "get_file_contents", { owner: w.owner, repo: w.repo, path, ref: w.branch }, { cache: false })); }
+async function getJson(m, path, key, w = G) {
+  let c = []; try { c = await raw(m, path, w); } catch (e) { return null; }
+  for (const t of c) { try { const j = JSON.parse(t.trim()); if (j && typeof j === "object" && !Array.isArray(j) && key in j) return j; } catch (e) {} }
+  return null;
+}
+async function names(m, path) {
+  let c = []; try { c = await raw(m, path); } catch (e) { return []; }
+  const out = new Set(); for (const t of c) for (const x of t.matchAll(/"name"\s*:\s*"([^"]+)"/g)) out.add(x[1]);
+  return [...out];
+}
+async function put(path, obj, message, w = G) {
+  const m = await mcp(); if (!m) throw new Error("GitHub 커넥터에 연결되지 않음");
+  const r = await m.callTool(G.server, "create_or_update_file", { owner: w.owner, repo: w.repo, path, branch: w.branch, content: JSON.stringify(obj, null, 1) + "\n", message }, { cache: false });
+  if (r && (r.isError || r.error)) throw new Error(texts(r).find((t) => t.trim()) || "GitHub가 쓰기를 거절함");
+  return r;
+}
+// 카드 75: 같은 번호로 다시 보낼 때 — 앞에서 올라갔는데 응답만 끊긴 것이면(같은 key 값이 이미 있음) 올린 것으로 본다(두 번 가지 않음)
+async function putOnce(path, obj, message, w, key) {
+  try { return await put(path, obj, message, w); }
+  catch (e) { const m = await mcp(); const ex = m ? await getJson(m, path, key, w) : null; if (ex && ex[key] === obj[key]) return null; throw e; }
+}
+
+// ---- 비서 메모(카드 78): 대화 칸의 말과 답을 누를 때만 비서실로 넘긴다. AI를 부르지 않고 글자 그대로 옮겨 적는다 ----
+// 말 하나 = 파일 하나(전달메모/비서/메모/<말 번호>.json) — 같은 말은 같은 파일이라 두 번 들어가지 않는다
+const MEMO_MAX = 50;
+const okMemoId = (id) => /^[\p{L}\p{N}_-]{1,80}$/u.test(String(id || ""));
+async function loadMemos(m) {
+  const ns = (await names(m, P.memo)).filter((n) => /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).sort().slice(-MEMO_MAX);
+  return (await Promise.all(ns.map((n) => getJson(m, `${P.memo}/${n}`, "user")))).filter((x) => x && okMemoId(x.id));
+}
+const memoState = {}; // 말 번호 → { sending } | { memo } | { err }
+function memoDone(id) { return ((D && D.memos) || []).some((x) => x.id === id) || !!(memoState[id] && memoState[id].memo); }
+function memoList() {
+  const xs = [...((D && D.memos) || [])];
+  for (const v of Object.values(memoState)) if (v.memo && !xs.some((x) => x.id === v.memo.id)) xs.push(v.memo);
+  return xs.sort((a, b) => (Date.parse(b.at || "") || 0) - (Date.parse(a.at || "") || 0));
+}
+async function toMemo(id) {
+  const t = ((D && D.turns) || []).find((x) => x && x.kind === "말" && x.id === id);
+  if (!t || !okMemoId(id) || memoDone(id) || (memoState[id] && memoState[id].sending)) return;
+  if (!live) { memoState[id] = { err: "예시 자료라 넘기지 않아요." }; render(); return; }
+  memoState[id] = { sending: true }; render();
+  const memo = { id, at: kst(new Date()), said: t.at || null, user: String(t.user ?? ""), answer: String(t.answer ?? ""), by: "성화(새 현황판)" };
+  try { await putOnce(`${P.memo}/${id}.json`, memo, `비서 메모: ${id}`, G, "id"); memoState[id] = { memo }; }
+  catch (e) { memoState[id] = { err: "비서에게 넘기지 못했어요(인터넷·연결을 확인해 주세요). 다시 눌러 주세요." }; }
+  render();
+}
+
+// ---- 자료 ----
+// PC 동기화 시험용 값(ps-sample)은 예시 모드(?fake=1)에서만 — 실제 목록 대신 띄우지 않음
+function sample() { try { const j = JSON.parse(document.getElementById("sample").textContent); let ps = null; if (/[?&]fake=1/.test(location.search)) try { ps = { st: "ok", ...JSON.parse(document.getElementById("ps-sample").textContent) }; } catch (e) {} return { ...j, ps, memos: j.memos || [], hidden: new Set(j.hidden || []) }; } catch (e) { return null; } }
+function clearedOf(list) { let t = 0; for (const n of list) { const x = n.match(/^_비움-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$/); if (x) t = Math.max(t, Date.parse(`${x[1]}-${x[2]}-${x[3]}T${x[4]}:${x[5]}:${x[6]}+09:00`)); } return t || null; }
+async function load() {
+  const m = await mcp();
+  if (!m) return null;
+  const all = await getJson(m, P.all, "cards");
+  if (!all) return { error: "카드 모음(_모두.json)을 읽지 못함 — 아직 옮기기 전이거나 커넥터 권한을 확인해 주세요" };
+  const rec = await getJson(m, P.recent, "turns");
+  const pcNames = (await names(m, P.inbox)).filter((n) => /^_pc_[A-Za-z0-9_-]+\.json$/.test(n));
+  const pcs = (await Promise.all(pcNames.map((n) => getJson(m, `${P.inbox}/${n}`, "pc")))).filter(Boolean);
+  const hl = await names(m, P.hide);
+  const memos = await loadMemos(m);
+  const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), cleared: clearedOf(hl) };
+}
+async function refresh() {
+  if (busy) return; busy = true;
+  let r = null;
+  try { r = /[?&]fake=1/.test(location.search) ? null : await load(); } catch (e) { r = { error: "자료를 읽다 멈춤 — " + (e.message || e) }; }
+  finally { busy = false; }
+  if (r && !r.error) {
+    for (const id of (D && live ? D.hidden : [])) r.hidden.add(id); // 방금 숨긴 것이 아직 안 올라왔어도 유지
+    if (D && live && D.cleared && (!r.cleared || r.cleared < D.cleared)) r.cleared = D.cleared;
+    const first = !live; D = r; live = true; note(`실제 자료 · ${hm(kst(new Date()))}에 읽음`);
+    if (first) setTimeout(enterRoom, 0); // 방 주소로 바로 열었으면 첫 자료를 읽은 뒤 그 방 수정일을 읽음
+  } else {
+    if (!D || !live) { D = sample(); live = false; }
+    note(r && r.error ? r.error : live ? "새로 읽지 못함 — 마지막으로 읽은 자료" : "예시 자료(지어낸 카드) — GitHub 커넥터에 연결되면 실제 자료로 바뀜", !!(r && r.error));
+  }
+  render();
+}
+function note(t, warn) { const n = document.getElementById("note"); n.textContent = t; n.className = warn ? "warn" : ""; }
+
+// ---- 2차: 개발1·2·3팀(프로그램별) · 품질팀 · 자료 방(신사업 발굴·1층·자료 보관실) — 전부 프로그램이 나누고 센다(AI 안 부름) ----
+const TEAM_NAMES = ["개발1팀", "개발2팀", "개발3팀"];
+// 담당 팀 → 프로그램(카드 '방' 칸) 목록. 확인된 기록만 적는다 — 지어내지 않는다.
+// 12/18 2차 시점: 카드·작업대장 어디에도 프로그램별 담당 팀 기록이 없어 비어 있다(성화가 정하면 여기에 이름만 넣는다).
+// 카드에 team 칸이 생기면 그것도 담당 팀 기록으로 함께 본다. 한 프로그램에 기록이 둘 이상 다르면 그 프로그램 전체를 미배정으로.
+const TEAMS = { "개발1팀": [], "개발2팀": [], "개발3팀": [] };
+const progOf = (c) => { const r = String((c && c.room) || "").trim(); return /^[A-Za-z0-9._-]{1,80}$/.test(r) && /[A-Za-z0-9]/.test(r) ? r : null; }; // src/selfcare.mjs safeRoom과 같은 모양
+function devTeams(cards, teams = TEAMS) {
+  const byProg = new Map(), noProg = [];
+  for (const c of (cards || []).filter((x) => x && x.lane === "개발")) {
+    const p = progOf(c);
+    if (!p) { noProg.push(c); continue; }
+    if (!byProg.has(p)) byProg.set(p, []);
+    byProg.get(p).push(c);
+  }
+  const out = { teams: Object.fromEntries(TEAM_NAMES.map((t) => [t, []])), un: [] };
+  for (const [prog, cs] of [...byProg].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const from = new Set();
+    for (const [t, ps] of Object.entries(teams || {})) if (Array.isArray(ps) && ps.includes(prog)) from.add(t);
+    for (const c of cs) if (c.team != null && String(c.team).trim()) from.add(String(c.team).trim());
+    const one = from.size === 1 ? [...from][0] : null;
+    if (one && TEAM_NAMES.includes(one)) out.teams[one].push({ prog, cards: cs });
+    else out.un.push({ prog, cards: cs, why: from.size > 1 ? `담당 팀 기록이 서로 다름(${[...from].join("·")})` : one ? `모르는 팀 이름(${one})` : "담당 팀 기록 없음" });
+  }
+  if (noProg.length) out.un.push({ prog: null, cards: noProg, why: "프로그램을 확인할 수 없음(카드 '방' 칸이 비었거나 프로그램 이름 모양이 아님)" });
+  return out;
+}
+const nCards = (gs) => gs.reduce((s, g) => s + g.cards.length, 0);
+const isAct = (c) => !c.end && c.bucket !== "홀딩";
+// 품질 검증 대기: 관리 프로그램(src/board-store.mjs)이 끝난 개발 카드의 quality 칸에 '품질 검증 대기'를 넣는다 — 그 판별을 그대로 쓴다.
+// 카드 모음에 quality 칸이 아예 없으면(옛 모음) 0건이 아니라 '확인 못 함'(null)
+function qaWait(cards) {
+  const cs = (cards || []).filter(Boolean);
+  if (!cs.some((c) => Object.prototype.hasOwnProperty.call(c, "quality"))) return null;
+  return cs.filter((c) => c.lane === "개발" && c.quality === "품질 검증 대기");
+}
+
+// 자료 방 공통 표 — 방 하나가 한 줄. 같은 층 줄을 더하면 전체 보기 칸·방 화면·파일 목록이 같이 생긴다(경로는 이 표에만 둔다 — P와 겹치지 않음).
+// 경로 끝이 .확장자면 파일 하나, 아니면 폴더. deep: 한 단계 아래 폴더의 파일까지 센다. ready:false는 '준비 중'.
+const ROOMS = [
+  { id: "biz", floor: "3층", name: "신사업 발굴팀", parts: [{ k: "보고서", path: "이음랩/보고서" }, { k: "주문서", path: "이음랩/주문서" }, { k: "창고", path: "이음랩/창고.md" }] },
+  { id: "meet", floor: "1층", name: "AI 회의실", parts: [{ k: "회의 요청", path: "전달메모/회의요청" }, { k: "회의록", path: "전달메모/회의록" }] },
+  { id: "blog", floor: "1층", name: "블로그 글 제작팀", parts: [{ k: "블로그 자료", path: "이음랩/블로그", deep: true }] },
+  { id: "tool", floor: "1층", name: "도구 검색팀", parts: [{ k: "도구 요청", path: "전달메모/도구요청.md" }] },
+  { id: "video", floor: "1층", name: "영상 제작팀", note: "AI·도구 미정" }, // 4차: 칸만 열고 AI·도구는 미정(성화 12/18 결정 5) — 영상 제작 기능은 없음
+  { id: "arch", floor: "지하", name: "자료 보관실", parts: [{ k: "자료", path: "전달메모/첨부" }], results: true },
+];
+const LATER = []; // 준비 중인 방 — 4차까지 모두 만듦(PC 동기화 3차 VIEWS.pcsync, AI 배정 4차 VIEWS.ai)
+// 프로젝트 결과물: 기존 저장 동작 scripts/results-publish.mjs(claude-settings)가 공개 저장소 ieum-status에 잠근 페이지(r/<프로젝트>/*.html)와 목록 results.json을 올린다.
+// 열쇠는 claude-settings의 scripts/results-key.txt — 열 때만 읽고 어디에도 저장하지 않는다.
+const RES = { w: { owner: G.owner, repo: "ieum-status", branch: "main" }, list: "results.json", key: "scripts/results-key.txt" };
+const isFilePath = (p) => /\.[A-Za-z0-9]{1,8}$/.test(String(p || ""));
+const WHY = { none: "경로가 없어요", denied: "읽을 권한이 없어요", fail: "읽지 못했어요(연결·응답 문제)", off: "GitHub 커넥터에 연결되지 않았어요", shape: "모양이 달라 읽지 못했어요" };
+const whyOf = (s) => /does not exist|not found|\b404\b/i.test(s) ? "none" : /\b40[13]\b|forbidden|permission|denied|not accessible|access/i.test(s) ? "denied" : "fail";
+async function call(m, tool, args) { // → { ok, ts, r } | { ok:false, why }
+  if (!m) return { ok: false, why: "off" };
+  let r; try { r = await m.callTool(G.server, tool, args, { cache: false }); } catch (e) { return { ok: false, why: whyOf(String((e && e.message) || e)) }; }
+  const ts = texts(r);
+  if (r && (r.isError || r.error)) return { ok: false, why: whyOf(ts.join(" ") + " " + (typeof r.error === "string" ? r.error : "")) };
+  return { ok: true, ts, r };
+}
+// 폴더 목록(이름·경로·sha·주소) — 점으로 시작하는 파일(.keep 등)은 자료가 아님
+async function lsDir(m, path, w = G) {
+  const r = await call(m, "get_file_contents", { owner: w.owner, repo: w.repo, path, ref: w.branch });
+  if (!r.ok) return { st: r.why };
+  for (const t of r.ts) {
+    let j = null; try { j = JSON.parse(String(t).trim()); } catch (e) { continue; }
+    if (!Array.isArray(j) || !j.every((x) => x && typeof x.name === "string")) continue;
+    const items = j.filter((x) => !x.name.startsWith(".")).map((x) => ({ name: x.name, path: String(x.path || `${path}/${x.name}`), dir: x.type === "dir", sha: String(x.sha || ""), url: /^https:\/\/github\.com\//.test(x.html_url || "") ? x.html_url : "", at: (x.sha && DATES[`${w.repo}:${x.path || `${path}/${x.name}`}@${x.sha}`]) || null }));
+    return { st: items.length ? "ok" : "empty", items };
+  }
+  return { st: "shape" };
+}
+// 파일의 마지막 수정일 = 그 경로를 바꾼 가장 최근 커밋 시각. 같은 sha면 기억해 둔 값(파일이 안 바뀌었으면 날짜도 같음)
+const DATES = store.get("ieumV2Dates") || {};
+async function dateOf(m, path, sha = "", w = G) { // → { at } | { why }
+  const key = `${w.repo}:${path}@${sha}`;
+  if (sha && DATES[key]) return { at: DATES[key] };
+  const r = await call(m, "list_commits", { owner: w.owner, repo: w.repo, sha: w.branch, path, perPage: 1 });
+  if (!r.ok) return { why: r.why };
+  for (const t of r.ts) {
+    const x = String(t).match(/"date"\s*:\s*"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))"/);
+    if (x) { if (sha) { DATES[key] = x[1]; store.set("ieumV2Dates", DATES); } return { at: x[1] }; }
+  }
+  return { why: r.ts.some((t) => String(t).trim() === "[]") ? "none" : "shape" }; // 그 경로를 바꾼 커밋이 없음 = 경로 없음
+}
+// 전체 보기에 쓸 것만: 폴더는 목록(개수), 파일 하나는 수정일. 방 화면도 이 목록을 그대로 쓴다(두 번 읽지 않음). 한 경로가 실패해도 다른 경로는 그대로
+async function loadShelf(m) {
+  const out = {}, parts = ROOMS.flatMap((r) => r.ready === false ? [] : r.parts || []);
+  await Promise.all(parts.map(async (p) => {
+    if (isFilePath(p.path)) { const d = await dateOf(m, p.path); out[p.path] = d.at ? { st: "ok", file: true, at: d.at, items: [{ name: p.path.split("/").pop(), path: p.path, dir: false, at: d.at }] } : { st: d.why, file: true }; return; }
+    const r = await lsDir(m, p.path);
+    if (r.st === "ok" && p.deep) { // 한 단계 아래 폴더의 파일까지(블로그: 글감·승인·초안)
+      const subs = r.items.filter((x) => x.dir), files = r.items.filter((x) => !x.dir), bad = [];
+      for (const [i, s] of (await Promise.all(subs.map((x) => lsDir(m, x.path)))).entries()) { if (s.st === "ok") files.push(...s.items.filter((x) => !x.dir).map((x) => ({ ...x, name: `${subs[i].name}/${x.name}` }))); else if (s.st !== "empty") bad.push(s.st); }
+      out[p.path] = { st: files.length ? "ok" : bad.length ? bad[0] : "empty", items: files, part: bad.length ? `아래 폴더 ${bad.length}곳 못 읽음` : "" };
+    } else out[p.path] = r.st === "ok" ? { ...r, items: r.items.filter((x) => !x.dir) } : r;
+    if (out[p.path].st === "ok" && !out[p.path].items.length) out[p.path] = { st: "empty", items: [] };
+  }));
+  return out;
+}
+// 결과물 목록(results.json). 프로젝트마다 그 프로젝트 폴더(r/<이름>/) 안의 링크만 받는다
+async function loadResults(m) {
+  const r = await call(m, "get_file_contents", { owner: RES.w.owner, repo: RES.w.repo, path: RES.list, ref: RES.w.branch });
+  if (!r.ok) return { st: r.why };
+  for (const t of r.ts) {
+    let j = null; try { j = JSON.parse(String(t).trim()); } catch (e) { continue; }
+    if (!j || typeof j !== "object" || !j.projects || typeof j.projects !== "object") continue;
+    const ps = Object.entries(j.projects).filter(([n]) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(n)).map(([name, x]) => ({
+      name, updated: x && x.updated || null, private: !!(x && x.private), pcPath: String((x && x.pcPath) || ""),
+      links: (Array.isArray(x && x.links) ? x.links : []).filter((l) => l && typeof l.href === "string" && l.href.startsWith(`r/${name}/`) && /^r\/[A-Za-z0-9._-]+\/[a-z0-9-]{1,30}\.html$/.test(l.href)).map((l) => ({ kind: String(l.kind || ""), label: String(l.label || l.kind || "파일"), href: l.href })),
+    })).sort((a, b) => (Date.parse(b.updated || "") || 0) - (Date.parse(a.updated || "") || 0));
+    return { st: ps.length ? "ok" : "empty", at: j.generatedAt || null, projects: ps };
+  }
+  return { st: "shape" };
+}
+
+// ---- 그리기 도우미 ----
+const plainW = (s) => String(s || "").replace(/\*\*/g, "");
+const cardOf = (n) => ((D && D.all.cards) || []).find((c) => c.card === n);
+const counts = () => { const o = Object.fromEntries(BUCKETS.map((b) => [b, 0])); for (const l of Object.values(D.all.lanes || {})) for (const b of BUCKETS) { const x = +((l || {})[b]); o[b] += Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; } return o; };
+function cardRow(c, extra = "") {
+  if (!c) return "";
+  const what = plainW(c.what);
+  return `<div class="cd"><div class="h"><span class="n">${E(c.card)}</span><span>${E(what.length > 140 ? what.slice(0, 140) + "…" : what)}</span></div>
+<div class="row small"><span class="tag${c.bucket === "내가 볼 것" ? " r" : c.bucket === "진행 중" ? " b" : ""}">${E(c.status)}</span>${c.due && c.due !== "-" ? `<span class="muted">기한 ${E(c.due)}</span>` : ""}<span class="muted">${E(c.who || "")} · 갱신 ${E(c.updated || "-")}</span></div>
+${extra}${c.next ? `<details><summary>기록 보기</summary><p>${link(c.next)}</p></details>` : ""}</div>`;
+}
+function beat() {
+  const el = document.getElementById("beat");
+  if (!D) { el.className = "unk"; el.textContent = "관리 프로그램 확인 중"; return; }
+  // 관리 프로그램 박동은 PC 접속 기록의 boardAt만 봄(요청함 감시가 바로 반영해도 _모두.json 시각은 바뀌므로 뺌). 어느 PC든 살아 있으면 10분 뒤 넘겨받아 처리하므로 가장 최근 것
+  const beats = (D.pcs || []).map((p) => Date.parse(p.boardAt || "")).filter(Number.isFinite);
+  const ts = beats.length || live ? beats : [Date.parse(D.all.at || "")].filter(Number.isFinite); // 실제 자료에서 박동이 없으면 '확인 못 함'
+  const t = ts.length ? Math.max(...ts) : null;
+  if (!t) { el.className = "unk"; el.textContent = "관리 프로그램 확인 못 함"; return; }
+  const late = live && Date.now() - t > STALE;
+  el.className = late ? "bad" : "";
+  el.textContent = `현황판 관리 프로그램 ${late ? "멈춤 의심" : "정상 작동"} · 마지막 갱신 ${hm(new Date(t).toISOString())}`;
+}
+
+// ---- 방 ----
+function records() {
+  const a = D.all, rj = (a.거부 || []).slice(-6).reverse(), cf = a.충돌 || [], dr = a.직접고침 || [];
+  return `<section class="pn"><h3>처리 기록</h3>
+<p class="small muted">손으로 고친 작업대장 ${E(a.손고침수 || 0)}번 흡수 · 처리한 PC ${E((a.관리 || {}).pc || "-")}</p>
+${rj.length ? `<h4>거부된 요청</h4>${rj.map((r) => `<div class="cd"><span class="red">카드 ${E(r.card ?? "새")} — ${E(r.why)}</span><span class="small muted">${E(r.from || "")} · ${hm(r.at)}</span></div>`).join("")}` : `<p class="small">거부된 요청 없음</p>`}
+${cf.length ? `<h4>충돌(카드 쪽 유지)</h4>${cf.slice(-5).map((r) => `<div class="cd red">카드 ${E(r.card ?? "-")} — ${E(r.why || "")} <span class="small muted">${hm(r.at)}</span></div>`).join("")}` : ""}
+${dr.length ? `<h4>카드 파일 직접 고침</h4>${dr.slice(-5).map((r) => `<div class="cd red">카드 ${E(r.card ?? "-")} ${hm(r.at)}</div>`).join("")}` : ""}</section>`;
+}
+const DESK = `<svg class="desk" viewBox="0 0 140 92" role="img" aria-label="대표 책상"><rect x="78" y="8" width="42" height="56" rx="10" fill="#6b3b2a"/><rect x="82" y="12" width="34" height="48" rx="8" fill="#80493a"/><circle cx="98" cy="30" r="10" fill="#e8c39e"/><rect x="85" y="40" width="27" height="26" rx="11" fill="#2f3e5c"/><path d="M98 41l-3 4 3 12 3-12z" fill="#b3261e"/><rect x="6" y="60" width="128" height="10" rx="3" fill="#9a6a3f"/><rect x="12" y="70" width="10" height="20" fill="#7d5532"/><rect x="118" y="70" width="10" height="20" fill="#7d5532"/><rect x="20" y="40" width="38" height="22" rx="3" fill="#2f5d8f"/><rect x="23" y="43" width="32" height="15" fill="#cfe0f2"/><rect x="62" y="54" width="18" height="6" rx="2" fill="#fffdf7"/></svg>`;
+function vMain() {
+  const a = D.all, cnt = counts(), dec = (a.정할것 || []).map(cardOf).filter(Boolean);
+  const lanes = Object.entries(a.lanes || {});
+  return `<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div></div>
+<div class="nums" style="margin-top:14px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div>
+<div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
+<div class="key">${BUCKETS.map((b) => `<span><i style="background:${BCOL[b]}"></i>${b}</span>`).join("")}</div></div></section>
+<div class="grid"><section class="pn"><h3>내가 정할 것</h3>${dec.length ? dec.map(decRow).join("") : `<p class="muted">지금 정할 것이 없어요.</p>`}</section>
+<section class="pn">${chat()}</section></div>`;
+}
+function decRow(c) {
+  const d = c.decide || {}, done = sent[`${c.card}:${c.v}`], open = openCard === c.card;
+  const f = (x) => (d[x] && String(d[x]).trim()) ? link(d[x]) : `<span class="muted">아직 안 채움</span>`;
+  return `<div class="cd"><button type="button" class="opn" data-open="${E(c.card)}" aria-expanded="${open}"><span class="n">${E(c.card)}</span> ${E(plainW(c.what).slice(0, 100))}</button>
+${open ? `<dl class="dec"><dt>정할 것</dt><dd>${f("정할것")}</dd><dt>지금 상황</dt><dd>${f("지금상황")}</dd><dt>총괄 추천</dt><dd>${f("총괄추천")}</dd><dt>안 정하면</dt><dd>${f("안정하면")}</dd></dl>
+<div class="row">${["승인", "반려", "나중에"].map((ch) => `<button type="button" data-dec="${E(c.card)}" data-ch="${ch}" ${done ? "disabled" : ""}>${ch}</button>`).join("")}</div>
+${done ? `<p class="small">${E(done.choice)} ${done.sending ? "보내는 중…" : `보냄(${hm(done.at)}) — 1~2분 안에 카드에 기록돼요.`}</p>` : ""}` : ""}</div>`;
+}
+function hiddenTurn(t) { const last = Math.max(Date.parse(t.at || "") || 0, Date.parse(t.answeredAt || "") || 0); return D.hidden.has(t.id) || (!!D.cleared && last <= D.cleared); }
+function chat() {
+  const all = (D.turns || []).filter((t) => t && (t.kind === "말" || t.kind === "알림"));
+  const shown = all.filter((t) => showHidden || !hiddenTurn(t));
+  const mine = pend.filter((p) => !all.some((t) => t.id === p.id) && !(D.cleared && Date.parse(p.at || "") <= D.cleared));
+  const memoBtn = (t) => { const st = memoState[t.id] || {}, done = memoDone(t.id); return `<button type="button" data-memo="${E(t.id)}" ${done || st.sending ? "disabled" : ""}>${done ? "비서에게 넘김" : st.sending ? "넘기는 중…" : "비서에게"}</button>`; };
+  const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
+  const item = (t) => { const hid = hiddenTurn(t), btn = hid ? "" : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
+    return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div></div>`
+    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a">${link(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}</div>`; };
+  return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">대화 비우기</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
+<p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남아요.</p>
+<div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${p.attach ? `<div class="att small">📎 ${E(p.attach.name)} · ${kb(p.attach.size)}</div>` : ""}</div>`).join("")}</div>
+<form id="sf" style="margin-top:10px"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><textarea id="msg" maxlength="${MAXLEN}"></textarea>
+<div class="row" style="margin-top:6px"><input type="file" id="af" class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picked ? `<span class="chip">📎 ${E(picked.name)} · ${kb(picked.size)} <button type="button" id="afx" ${sending ? "disabled" : ""} aria-label="첨부 ${E(picked.name)} 빼기">빼기</button></span>` : ""}</div>
+${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 하나: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), ${kb(AT.max)}까지. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
+<div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Ctrl+Enter로 보내기</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div></form>`;
+}
+// 첨부 한 개: 아직 안 열었으면 [열기], 열었으면 [내려받기]·[새 창에서 열기](그림은 미리 보기)
+function attHtml(a, label = "붙인 파일") {
+  if (!a || !okAttPath(a.path)) return "";
+  const o = opened[a.path];
+  if (o && o.url) return `<div class="att"><span class="small muted">${label}</span><button type="button" data-save="${E(a.path)}" ${o.saving ? "disabled" : ""}>⬇ ${E(o.name)} 내려받기</button>${o.note ? `<span class="small ${o.bad ? "red" : "muted"}" role="status">${E(o.note)}</span>` : ""}${/^image\//.test(o.type) ? `<img src="${o.url}" alt="${E(o.name)}">` : ""}</div>`;
+  return `<div class="att"><span class="small muted">${label}</span><button type="button" data-att="${E(a.path)}" ${o && o.busy ? "disabled" : ""}>📎 ${E(safeName(a.name))} · ${kb(Number(a.size) || 0)} ${o && o.busy ? "여는 중…" : "열기"}</button>${o && o.err ? `<span class="small red">${E(o.err)}</span>` : ""}</div>`;
+}
+// 현황판(아티팩트)은 일반 내려받기 링크와 새 창을 막는다 — 공식 저장 기능(downloads)으로만 저장된다
+let DL = null;
+function dls() { if (!DL) DL = (async () => { try { return window.claude && window.claude.use ? await window.claude.use("downloads") : null; } catch (e) { return null; } })().then((d) => { if (!d) DL = null; return d; }); return DL; } // 못 받았으면 다음에 누를 때 다시 부른다
+async function saveAtt(p) {
+  const o = opened[p]; if (!o || !o.blob || o.saving) return;
+  o.saving = true; o.note = ""; o.bad = false;
+  try {
+    const d = await dls();
+    if (!d) throw { code: "unavailable" };
+    await d.save({ filename: o.name, data: o.blob });
+    o.note = "저장했어요(내려받기 폴더를 보세요)";
+  } catch (e) {
+    const c = e && e.code; o.bad = c !== "declined";
+    o.note = c === "declined" ? "저장을 취소했어요" : c === "rate_limited" ? "저장 창이 이미 열려 있어요 — 잠시 뒤 다시 눌러 주세요" : "이 화면에서는 저장할 수 없어요 — PC 브라우저에서 현황판을 열어 주세요";
+  }
+  o.saving = false; render();
+}
+// 본 기록 → 내용(나눠 올린 것이면 조각을 합침). 크기·해시가 맞을 때만
+async function joinAtt(m, p, rec) {
+  const one = typeof rec.b64 === "string", n = one ? 1 : rec.parts;
+  if (!one && !(Number.isInteger(n) && n > 1 && n <= Math.ceil(AT.max / AT.part))) throw new Error("첨부 기록 모양이 달라요");
+  const xs = one ? [rec] : await Promise.all(Array.from({ length: n }, (_, i) => getJson(m, partPath(p, i), "b64", ATW)));
+  if (xs.some((x) => !x || typeof x.b64 !== "string")) throw new Error("파일 조각을 다 읽지 못했어요. 다시 눌러 주세요");
+  const bufs = xs.map((x) => Uint8Array.from(atob(x.b64.replace(/\s+/g, "")), (c) => c.charCodeAt(0)));
+  const u8 = new Uint8Array(bufs.reduce((s, b) => s + b.length, 0));
+  let at = 0; for (const b of bufs) { u8.set(b, at); at += b.length; }
+  if (u8.length !== rec.size || (rec.sha256 && await sha256hex(u8) !== rec.sha256)) throw new Error("파일 내용이 기록과 달라요");
+  return u8;
+}
+async function openAtt(p) {
+  if (!okAttPath(p)) return;
+  if (!live) { opened[p] = { err: "예시 자료라 열지 않아요." }; render(); return; }
+  opened[p] = { busy: true }; render();
+  try {
+    const m = await mcp(); if (!m) throw new Error("GitHub 커넥터에 연결되지 않음");
+    const rec = await getJson(m, p, "sha256", ATW);
+    if (!rec) throw new Error("저장소에서 파일을 찾지 못했어요");
+    const u8 = await joinAtt(m, p, rec);
+    const type = AT.types[extOf(rec.name)] || "application/octet-stream";
+    const blob = new Blob([u8], { type });
+    opened[p] = { url: URL.createObjectURL(blob), blob, name: safeName(rec.name), type };
+    dls(); // 저장 기능을 미리 불러 둬야 누른 그 순간에 저장이 나간다
+  } catch (e) { opened[p] = { err: `열지 못함 — ${e.message || e}` }; }
+  render();
+}
+function vSec() {
+  const s = D.all.비서실 || {}, list = (xs) => (xs || []).map(cardOf).filter(Boolean);
+  const box = (t, xs, empty) => `<section class="pn"><h3>${t} <span class="muted small">${list(xs).length}건</span></h3>${list(xs).map((c) => cardRow(c)).join("") || `<p class="muted">${empty}</p>`}</section>`;
+  const tasks = s.예약 || [];
+  const col = (st) => st === "정상" || st === "실행 중" ? "var(--grn)" : st === "사용 안 함" ? "var(--red)" : "var(--mu)";
+  const dw = (D.pcs || []).map((p) => `${E(p.pc)}: 접속 ${hm(p.lastSeen)}${p.devWatchAt ? ` · 개발 감시 ${hm(p.devWatchAt)}` : ""}${p.boardAt ? ` · 관리 ${hm(p.boardAt)}` : ""}`);
+  return `<section><h2>비서실</h2><p class="muted" style="margin:4px 0 0">오늘 안에 정할 것과 예약 업무를 챙겨요. AI를 부르지 않고 카드와 PC 기록만 읽어요.</p></section>
+<div class="grid">${box("오늘 기한", s.오늘, "오늘 기한인 카드 없음")}${box("기한 지남", s.지남, "기한 지난 카드 없음")}${box("성화 답 필요", s.성화답, "답할 카드 없음")}${box("기한을 못 읽음", s.못읽음, "없음")}</div>
+${memoBox()}
+<section class="pn"><h3>예약 업무</h3>${tasks.length ? tasks.map((t) => `<div class="cd"><div class="h"><span class="n" style="font-size:18px">${E(t.name)}</span><span class="tag" style="background:${col(t.state)};color:#fff;border-color:transparent">${E(t.state)}</span></div></div>`).join("") : `<p class="muted">예약 업무 상태가 아직 안 올라왔어요.</p>`}
+<p class="small muted" style="margin-top:8px">${dw.join("<br>") || "PC 접속 기록 없음"}</p></section>`;
+}
+function memoBox() { // 카드 78: 대화 칸에서 "비서에게"로 넘긴 말과 답(최근 순)
+  const xs = memoList(), first = (x) => { const l = String(x.user || "").split("\n").find((y) => y.trim()) || "(글 없음)"; return l.length > 60 ? l.slice(0, 60) + "…" : l; };
+  return `<section class="pn"><h3>메모·아이디어 <span class="muted small">${xs.length}건</span></h3><p class="small muted" style="margin:4px 0 0">대화 칸에서 "비서에게"를 누른 말과 답이에요.</p>
+${xs.map((x) => `<div class="cd memo"><details><summary><span><span class="muted small">${hm(x.at)}</span> ${E(first(x))}</span></summary><p><b>내 말</b>\n${link(x.user)}</p><p><b>총괄 답</b>\n${x.answer ? link(x.answer) : `<span class="muted">(아직 답 없음)</span>`}</p></details></div>`).join("") || `<p class="muted">아직 넘긴 메모가 없어요.</p>`}</section>`;
+}
+// ---- 총괄 화면(카드 77): 내가 지시해서 부서가 실제로 일하게 된 카드만, 카드당 한 칸. 화면에서만 거르고 묶는다(원본 대화는 그대로) ----
+const HQ_END = ["완료", "부분 완료", "성화 확인 필요", "미완료", "멈춤"];
+function hqStep(c) { // 카드 상태 → 단계 막대. 부서가 일하게 된 카드가 아니면 null
+  const s = plainW(c && c.status).trim();
+  if (c && HQ_END.includes(c.end)) return "결과 보고";
+  if (s.startsWith("진행 중")) return "진행 중";
+  if (s.startsWith("개발 지시")) return "부서에 나눔";
+  return null;
+}
+function hqWhen(c, ref) { // 카드 갱신 "MM/DD HH:MM"(해 없음) → 시각. 기준 시각보다 이틀 넘게 뒤면 지난해로 봄
+  const m = /^(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String((c && c.updated) || "").trim());
+  if (!m) return 0;
+  const r = Number.isFinite(ref) ? new Date(ref) : new Date();
+  let t = new Date(r.getFullYear(), +m[1] - 1, +m[2], +(m[3] || 0), +(m[4] || 0)).getTime();
+  if (t - r.getTime() > 2 * 864e5) t = new Date(r.getFullYear() - 1, +m[1] - 1, +m[2], +(m[3] || 0), +(m[4] || 0)).getTime();
+  return t;
+}
+function hqGroups(all) {
+  const ref = Date.parse((all && all.at) || "");
+  const by = new Map(), used = new Set(), xs = (all && all.총괄) || [];
+  const t = (x) => Date.parse((x && x.at) || "") || 0;
+  for (const x of [...xs].sort((a, b) => t(a) - t(b))) {
+    for (const n of [...new Set((x && x.cards) || [])]) {
+      const c = cardOf(n), step = c ? hqStep(c) : null;
+      if (!step) continue;
+      if (!by.has(n)) by.set(n, { card: c, step, msgs: [] });
+      by.get(n).msgs.push(x); used.add(x);
+    }
+  }
+  const rows = [...by.values()].map((r) => ({ ...r, order: r.msgs[0], when: Math.max(hqWhen(r.card, ref), ...r.msgs.map(t)) }))
+    .sort((a, b) => b.when - a.when || b.card.card - a.card.card);
+  return { rows, rest: xs.filter((x) => !used.has(x)).length };
+}
+function vHq() {
+  const { rows, rest } = hqGroups(D.all);
+  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고.</p></section>
+<section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
+    return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
+<div class="steps">${STEPS.map((s, j) => `<span class="${j === i ? "on" : j < i ? "done" : ""}">${s}</span>`).join("")}</div>
+<div class="row small"><span class="tag${r.step === "결과 보고" ? "" : " b"}">${E(c.status)}</span><span class="muted">갱신 ${E(c.updated || "-")}</span></div>
+<div class="small"><span class="muted">지시 ${hm(r.order.at)} ·</span> <span style="overflow-wrap:anywhere;white-space:pre-wrap">${E(r.order.text)}</span></div>
+<details><summary>관련 대화 ${r.msgs.length}건</summary>${r.msgs.map((m) => `<p><span class="muted">${hm(m.at)}</span> ${E(m.text)}</p>`).join("")}</details></div>`; }).join("") || `<p class="muted">아직 부서에 넘긴 지시가 없어요.</p>`}
+${rest ? `<p class="small muted" style="margin:10px 0 0">지시가 아닌 대화 ${rest}건은 대화 칸에 있어요.</p>` : ""}</section>`;
+}
+// ---- 2차 방 화면 ----
+const roomOf = (id) => ROOMS.find((r) => r.id === id && r.ready !== false);
+const shelfOf = (p) => (D && D.shelf ? D.shelf[p] : null);
+// 전체 보기 한 칸에 쓸 현황 글(실제 목록·파일 정보에서. 확인 못 한 값은 0이 아니라 '미확인')
+function partInfo(p) {
+  const s = shelfOf(p.path);
+  if (!s) return `${p.k} 미확인${live ? "" : "(예시 자료)"}`;
+  if (s.st === "ok") return isFilePath(p.path) ? `${p.k} 수정 ${hm(s.at)}` : `${p.k} ${s.items.length}개`;
+  if (s.st === "empty") return `${p.k} 자료 없음`;
+  return `${p.k} 미확인(${WHY[s.st] || WHY.fail})`;
+}
+function resInfo() {
+  const r = D && D.results;
+  if (!r) return `결과물 미확인${live ? "" : "(예시 자료)"}`;
+  if (r.st === "ok") return `결과물 보관 프로젝트 ${r.projects.filter((x) => x.links.length).length}곳`;
+  if (r.st === "empty") return "결과물 없음";
+  return `결과물 미확인(${WHY[r.st] || WHY.fail})`;
+}
+const roomInfo = (r) => [...(r.parts || []).map(partInfo), ...(r.results ? [resInfo()] : []), ...(r.note ? [r.note] : [])];
+function devInfo(a) {
+  const g = devTeams(a.cards), dev = (a.cards || []).filter((c) => c.lane === "개발" && c.bucket === "진행 중"), dead = dev.filter((c) => c.works && c.works.kind === "없음").length;
+  return { lines: [TEAM_NAMES.map((t) => `${t.replace("개발", "")} ${nCards(g.teams[t])}장`).join(" · ") + ` · 미배정 ${nCards(g.un)}장`, `진행 중 ${dev.length}건${dead ? ` · 실제로 안 돎 ${dead}건` : ""}`], red: dead, lit: dev.length };
+}
+function qaInfo(a) { const q = qaWait(a.cards); return q ? `품질 검증 대기 ${q.length}건` : "품질 검증 대기 미확인(카드 모음에 품질 칸 없음)"; }
+
+function vBldg() {
+  const a = D.all, s = a.비서실 || {}, cnt = counts(), hq = hqGroups(a), dv = devInfo(a);
+  const fixed = [
+    { floor: "5층", id: "main", nm: "대표실", info: [`정할 것 ${(a.정할것 || []).length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건`] },
+    { floor: "5층", id: "sec", nm: "비서실", info: [`오늘 ${(s.오늘 || []).length} · 지남 ${(s.지남 || []).length} · 성화 답 ${(s.성화답 || []).length}`] },
+    { floor: "4층", id: "hq", nm: "총괄", info: [`지시 ${hq.rows.length}건 · 총괄 차례 ${cnt["총괄 차례"]}건`] },
+    { floor: "2층", id: "dev", nm: "개발실", info: dv.lines, red: dv.red },
+    { floor: "2층", id: "qa", nm: "품질팀", info: [qaInfo(a)] },
+    { floor: "지하", id: "pcsync", nm: "PC 동기화", info: [psInfo()] },
+    { floor: "지하", id: "ai", nm: "AI 배정", info: [aiInfo()] },
+  ];
+  const rooms = [...fixed, ...ROOMS.map((r) => r.ready === false ? { floor: r.floor, nm: r.name, later: r.later } : { floor: r.floor, id: r.id, nm: r.name, info: roomInfo(r) }), ...LATER.map((x) => ({ floor: x.floor, nm: x.name, later: x.later }))];
+  const floors = ["5층", "4층", "3층", "2층", "1층", "지하"].concat([...new Set(rooms.map((r) => r.floor))].filter((f) => !["5층", "4층", "3층", "2층", "1층", "지하"].includes(f)));
+  const box = (f) => f.id ? `<a class="rm" href="#${f.id}"><span class="nm">${E(f.nm)}</span><span class="small muted">${f.info.map((t, i) => `<span class="${i === 1 && f.red ? "red" : ""}">${E(t)}</span>`).join(" · ")}</span></a>`
+    : `<div class="rm off"><span class="nm">${E(f.nm)}</span><span class="small muted">${E(f.later)}에 만들어요</span></div>`;
+  return `<div class="bld" role="list"><div class="roof">이음랩</div>
+${floors.map((fl) => { const rs = rooms.filter((r) => r.floor === fl); return rs.length ? `<div class="fl" role="listitem"><span class="no">${fl}</span><div class="rms">${rs.map(box).join("")}</div></div>` : ""; }).join("")}
+<div class="ground"></div></div>
+<section class="pn"><h3>전체 카드 ${E(a.total)}장</h3><div class="nums" style="margin-top:10px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div></section>
+${records()}`;
+}
+
+// 개발실: 개발1·2·3팀 나란히, 팀마다 검증 부서·Codex 검증 부서 두 칸, 프로그램별 카드 묶음. 나눌 수 없는 프로그램은 아래 미배정에 사유와 함께
+function devWho(c) { return `<div class="small">만든 AI ${E(c.maker || "-")} · 검증한 AI ${E(c.verifier || "-")}${c.quality ? ` · <span class="muted">${E(c.quality)}</span>` : ""}</div>`; }
+function devWorks(c) { return c.works ? `<div class="small ${c.works.kind === "없음" ? "red" : "muted"}">${c.works.kind === "없음" ? "실제로 안 돎 — " : ""}${E(c.works.text || c.works.kind)}</div>` : ""; }
+function progBox(g, why) {
+  const act = g.cards.filter(isAct).length;
+  const cs = [...g.cards].sort((a, b) => (isAct(b) - isAct(a)) || (b.card - a.card));
+  return `<details class="prog"><summary><b>${E(g.prog || "프로그램 모름")}</b>&nbsp;<span class="muted small">카드 ${g.cards.length}장 · 진행·대기 ${act}장</span></summary>${why ? `<p class="small red" style="white-space:normal">미배정 사유: ${E(why)}</p>` : ""}${cs.map((c) => cardRow(c, c.end ? devWho(c) : devWorks(c))).join("")}</details>`;
+}
+function vDev() {
+  const g = devTeams(D.all.cards);
+  return `<section class="pn"><h2>개발실</h2><p class="muted" style="margin:4px 0 0">프로그램별로 팀을 나눠요 — 같은 프로그램의 카드는 한 팀에 모여요. 만든 AI와 검증한 AI가 같으면 '완료'로 받지 않아요. 끝난 카드는 품질팀으로 가요.</p></section>
+<div class="teams">${TEAM_NAMES.map((t) => { const gs = g.teams[t];
+    return `<section class="pn team"><h3>${t} <span class="muted small">카드 ${nCards(gs)}장</span></h3><p class="small" style="margin:4px 0">팀 검증: Codex</p>
+<div class="depts"><div class="dept">검증 부서</div><div class="dept">Codex 검증 부서</div></div>
+${gs.length ? gs.map((x) => progBox(x)).join("") : `<p class="muted">아직 배정된 업무 없음</p>`}</section>`; }).join("")}</div>
+<section class="pn"><h3>미배정 <span class="muted small">카드 ${nCards(g.un)}장 · 프로그램 ${g.un.filter((x) => x.prog).length}개</span></h3>
+<p class="small muted" style="margin:4px 0 0">담당 팀 기록이 없거나 서로 다른 프로그램은 통째로 여기 둬요(지어내서 나누지 않아요). 팀이 정해지면 그 프로그램 카드가 모두 그 팀으로 옮겨가요.</p>
+${g.un.map((x) => progBox(x, x.why)).join("") || `<p class="muted">없음</p>`}</section>`;
+}
+const QA_NOTE = "품질팀은 팀 검증과 다른 AI로 검증합니다. 어떤 AI를 쓸지는 아직 정하지 않았어요(AI 배정 방에 미정으로 보여요).";
+function vQa() {
+  const q = qaWait(D.all.cards);
+  return `<section class="pn"><h2>품질팀</h2><p class="notice">${QA_NOTE}</p><p class="small muted" style="margin:6px 0 0">개발실과 따로 있는 조직이에요. 이번 차수에는 검증 AI를 정하지 않았고 검증도 돌리지 않아요.</p></section>
+<section class="pn"><h3>품질 검증 대기 <span class="muted small">${q ? `${q.length}건` : "미확인"}</span></h3>${q ? (q.map((c) => cardRow(c, devWho(c))).join("") || `<p class="muted">품질 검증 대기 카드 없음</p>`) : `<p class="red">품질 검증 대기를 확인하지 못했어요 — 카드 모음에 품질 칸이 없어요.</p>`}</section>`;
+}
+
+// 자료 방: 방 안에 들어와야 파일마다 수정일을 읽는다(전체 보기는 개수·파일 하나 수정일만). 한 번 읽은 날짜는 파일이 안 바뀌면 다시 안 읽음
+const RD = {}; // 방 id → { busy, n, total }
+async function loadRoom(id) {
+  const room = roomOf(id);
+  if (!room || !live || !D || !D.shelf || (RD[id] && RD[id].busy)) return;
+  const files = (room.parts || []).flatMap((p) => { const s = D.shelf[p.path]; return s && s.st === "ok" && !s.file ? s.items : []; }).filter((x) => !x.at);
+  if (!files.length) return;
+  const st = RD[id] = { busy: true, n: 0, total: files.length }; render();
+  const m = await mcp();
+  let i = 0;
+  const work = async () => { while (i < files.length) { const f = files[i++]; const d = await dateOf(m, f.path, f.sha); f.at = d.at || null; f.why = d.at ? "" : d.why; st.n++; if (st.n % 25 === 0 && (location.hash || "").slice(1) === id) render(); } };
+  await Promise.all(Array.from({ length: Math.min(6, files.length) }, work));
+  st.busy = false; render();
+}
+const VW = {}; // 연 파일: 열쇠(경로) → { busy } | { text } | { blob, name, type } | { html, name } | { err }
+let openKey = null;
+const TEXT_EXT = /\.(md|txt|csv|json|html?|mjs|js|ps1|bat|yml|yaml)$/i;
+function blobOf(v, d = 0) {
+  if (d > 8 || v == null || typeof v !== "object") return null;
+  if (typeof v.blob === "string") return v.blob;
+  if (v.encoding === "base64" && typeof v.content === "string") return v.content;
+  for (const x of Array.isArray(v) ? v : Object.values(v)) { const b = blobOf(x, d + 1); if (b) return b; }
+  return null;
+}
+function resText(v, d = 0) { // 커넥터 답에서 파일 내용(resource.text)만
+  if (d > 8 || v == null || typeof v !== "object") return null;
+  if (v.resource && typeof v.resource.text === "string") return v.resource.text;
+  for (const x of Array.isArray(v) ? v : Object.values(v)) { const t = resText(x, d + 1); if (t != null) return t; }
+  return null;
+}
+async function openFile(path) {
+  openKey = path;
+  if (!live) { VW[path] = { err: "예시 자료라 열지 않아요." }; render(); return; }
+  VW[path] = { busy: true }; render();
+  const m = await mcp(), name = path.split("/").pop();
+  const r = await call(m, "get_file_contents", { owner: G.owner, repo: G.repo, path, ref: G.branch });
+  if (!r.ok) VW[path] = { err: `열지 못함 — ${WHY[r.why] || WHY.fail}` };
+  else if (TEXT_EXT.test(name)) {
+    const t = resText(r.r) ?? r.ts.filter((x) => !/^successfully downloaded/i.test(String(x).trim())).sort((a, b) => String(b).length - String(a).length)[0];
+    let text = t == null ? null : String(t);
+    if (text != null && /\.json$/i.test(name)) { try { text = JSON.stringify(JSON.parse(text), null, 1); } catch (e) {} }
+    VW[path] = text == null ? { err: "열지 못함 — 내용이 비었어요" } : { text };
+  } else {
+    const b = blobOf(r.r);
+    if (!b) VW[path] = { err: "열지 못함 — 이 종류는 내용을 받지 못했어요(GitHub에서 열어 주세요)" };
+    else { const u8 = Uint8Array.from(atob(b.replace(/\s+/g, "")), (c) => c.charCodeAt(0)), type = AT.types[extOf(name)] || "application/octet-stream"; VW[path] = { blob: new Blob([u8], { type }), name, type, size: u8.length }; }
+  }
+  render();
+}
+// 결과물 잠긴 페이지 열기: 저장된 페이지를 읽고, 열쇠로 이 화면 안에서만 풀어 보여 준다(열쇠는 저장하지 않음, 페이지 안 스크립트는 돌리지 않음)
+async function unseal(payload, k) {
+  const u8 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const raw = u8(k.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (k.length % 4)) % 4));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const all = u8(payload.replace(/\s+/g, ""));
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
+  return await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+async function openRes(href) {
+  const k = "res:" + href; openKey = k;
+  if (!live) { VW[k] = { err: "예시 자료라 열지 않아요." }; render(); return; }
+  VW[k] = { busy: true }; render();
+  try {
+    const m = await mcp();
+    const page = await call(m, "get_file_contents", { owner: RES.w.owner, repo: RES.w.repo, path: href, ref: RES.w.branch });
+    if (!page.ok) throw new Error(WHY[page.why] || WHY.fail);
+    const pm = page.ts.map(String).map((t) => t.match(/<script id="payload"[^>]*>([\s\S]*?)<\/script>/)).find(Boolean);
+    if (!pm) throw new Error("잠긴 페이지 모양이 아니에요");
+    const kr = await call(m, "get_file_contents", { owner: G.owner, repo: G.repo, path: RES.key, ref: G.branch });
+    let key = kr.ok ? kr.ts.map((t) => String(t).trim()).find((t) => /^[A-Za-z0-9_-]{43}$/.test(t)) : null;
+    if (!key) throw new Error("자료실 열쇠를 읽지 못했어요");
+    const html = await unseal(pm[1].trim(), key); key = null;
+    VW[k] = { html, name: href.replace(/^r\//, "").replace(/\//g, "-") };
+  } catch (e) { VW[k] = { err: `열지 못함 — ${(e && e.message) || "풀지 못했어요"}` }; }
+  render();
+}
+async function saveVw(k) {
+  const o = VW[k]; if (!o || o.saving) return;
+  o.saving = true; o.note = "";
+  try { const d = await dls(); if (!d) throw { code: "unavailable" }; await d.save({ filename: o.name, data: o.blob || new Blob([o.html], { type: "text/html" }) }); o.note = "저장했어요(내려받기 폴더)"; }
+  catch (e) { o.note = e && e.code === "declined" ? "저장을 취소했어요" : "이 화면에서는 저장할 수 없어요"; }
+  o.saving = false; render();
+}
+function viewer(k) {
+  const o = VW[k]; if (!o || openKey !== k) return "";
+  if (o.busy) return `<div class="vw muted">여는 중…</div>`;
+  if (o.err) return `<div class="vw red" role="alert">${E(o.err)}</div>`;
+  const close = `<button type="button" data-vclose="1">닫기</button>`;
+  if (o.text != null) return `<div class="vw"><div class="row">${close}</div><pre>${E(o.text)}</pre></div>`;
+  if (o.html != null) return `<div class="vw"><div class="row">${close}<button type="button" data-vsave="${E(k)}">⬇ 내려받기</button>${o.note ? `<span class="small muted">${E(o.note)}</span>` : ""}</div><iframe class="resv" sandbox="" title="${E(o.name)}" srcdoc="${E(o.html)}"></iframe></div>`;
+  return `<div class="vw"><div class="row">${close}<button type="button" data-vsave="${E(k)}">⬇ ${E(o.name)} 내려받기(${kb(o.size)})</button>${o.note ? `<span class="small muted">${E(o.note)}</span>` : ""}</div></div>`;
+}
+function fileRow(x) {
+  return `<div class="fr"><button type="button" class="opn" data-file="${E(x.path)}">${E(x.name)}</button><span class="small muted">${x.at ? `수정 ${hm(x.at)}` : x.why ? `수정일 확인 못 함(${E(WHY[x.why] || WHY.fail)})` : "수정일 읽기 전"}</span>${x.url ? `<a class="small" href="${E(x.url)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ""}</div>${viewer(x.path)}`;
+}
+function partBox(p, rid) {
+  const s = shelfOf(p.path);
+  const head = `<h3>${E(p.k)} <span class="muted small">${E(p.path)}${isFilePath(p.path) ? "" : "/"}</span></h3>`;
+  if (!s) return `<section class="pn">${head}<p class="muted">${live ? "아직 읽지 않았어요" : "예시 자료라 읽지 않아요 — GitHub 커넥터에 연결되면 실제 자료를 보여요"}</p></section>`;
+  if (s.st === "empty") return `<section class="pn">${head}<p class="muted">자료 없음</p></section>`;
+  if (s.st !== "ok") return `<section class="pn">${head}<p class="red">읽지 못했어요 — ${E(WHY[s.st] || WHY.fail)}</p></section>`;
+  const st = RD[rid], dated = s.items.filter((x) => x.at).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), rest = s.items.filter((x) => !x.at);
+  const busy = st && st.busy;
+  const note = isFilePath(p.path) ? "" : busy ? `수정일 읽는 중 ${st.n}/${st.total} — 다 읽으면 최근 수정 순으로 정렬해요. 아래는 아직 이름 순이에요.` : rest.length ? `최근 수정 순 · 수정일을 모르는 ${rest.length}개는 맨 아래(이름 순)` : "최근 수정 순";
+  const rows = busy ? [...s.items].sort((a, b) => a.name.localeCompare(b.name)) : [...dated, ...rest.sort((a, b) => a.name.localeCompare(b.name))];
+  return `<section class="pn">${head}${note ? `<p class="small muted" style="margin:4px 0">${E(note)}${s.part ? ` · ${E(s.part)}` : ""}</p>` : ""}${!busy && rest.length && !isFilePath(p.path) ? `<button type="button" data-rdate="${E(rid)}">수정일 다시 읽기</button>` : ""}<div class="files">${rows.map(fileRow).join("")}</div></section>`;
+}
+function resBox() {
+  const r = D.results;
+  const head = `<h3>프로젝트 결과물 <span class="muted small">ieum-status · results.json</span></h3><p class="small muted" style="margin:4px 0">개발실 감시가 15분마다 PC의 결과물(실행·매뉴얼·최종보고)을 잠가서 올려요. 열면 이 화면 안에서만 풀어 보여요(페이지 안 프로그램은 돌리지 않음).</p>`;
+  if (!r) return `<section class="pn">${head}<p class="muted">${live ? "아직 읽지 않았어요" : "예시 자료라 읽지 않아요"}</p></section>`;
+  if (r.st === "empty") return `<section class="pn">${head}<p class="muted">결과물 없음</p></section>`;
+  if (r.st !== "ok") return `<section class="pn">${head}<p class="red">읽지 못했어요 — ${E(WHY[r.st] || WHY.fail)}</p></section>`;
+  return `<section class="pn">${head}${r.projects.map((p) => `<div class="cd"><div class="h"><span class="n" style="font-size:18px">${E(p.name)}</span><span class="small muted">올린 때 ${hm(p.updated)}</span></div>
+${p.links.length ? `<div class="row">${p.links.map((l) => `<button type="button" data-res="${E(l.href)}">${E(l.label)}</button>`).join("")}</div>${p.links.map((l) => viewer("res:" + l.href)).join("")}` : `<p class="small muted" style="margin:0">${p.private ? "상담·내담자 관련이라 공개 저장소에 올리지 않아요" : "올린 결과물 없음"} — PC ${E(p.pcPath || "")}</p>`}</div>`).join("")}</section>`;
+}
+function vShelf(id) {
+  const r = roomOf(id);
+  return `<section class="pn"><h2>${E(r.name)}</h2><p class="muted" style="margin:4px 0 0">${roomInfo(r).map(E).join(" · ")}</p>${(r.parts || []).length || r.results ? `<p class="small muted" style="margin:4px 0 0">파일 이름을 누르면 여기서 열려요. AI를 부르지 않고 저장소 목록만 읽어요.</p>` : `<p class="small muted" style="margin:4px 0 0">아직 맡길 일과 쓸 AI·도구를 정하지 않았어요. 정해지면 이 방에 붙여요.</p>`}</section>
+${(r.parts || []).map((p) => partBox(p, id)).join("")}${r.results ? resBox() : ""}`;
+}
+
+// ==== AI 배정 규칙(4차, 업무전달-24) — 화면 없이 도는 순수 함수(시험이 이 덩어리만 떼어 돌림) ====
+// 배정표는 claude-settings 전달메모/환경/AI배정.json 하나만 읽는다. 화면 코드에는 배정 값을 적어 두지 않는다.
+const AI_P = "전달메모/환경/AI배정.json";
+const AI_UNSET = "미정";
+const aiVal = (v) => (typeof v === "string" && v.trim() && v.trim() !== AI_UNSET ? v.trim() : AI_UNSET);
+// 모델 이름은 프로그램(src/ai-assign.mjs의 MODEL_RE)이 받는 꼴만 배정으로 센다 — 프로그램이 미정으로 보는 값("gpt 5" 등)을 화면이 배정됐다고 하지 않게. AI 칸이 비어 있어도 같은 규칙
+const AI_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,79}$/;
+const aiModel = (v) => (AI_MODEL_RE.test(aiVal(v)) ? aiVal(v) : AI_UNSET);
+// 글 → { st:"ok", t } | { st:"fail", why }  (못 읽음과 '일부 미정'을 나눈다)
+function aiParse(text) {
+  let j; try { j = JSON.parse(String(text)); } catch (e) { return { st: "fail", why: "shape" }; }
+  return j && typeof j === "object" && Array.isArray(j.depts) ? { st: "ok", t: j } : { st: "fail", why: "shape" };
+}
+// 표 줄: 묶음(업무 관리·개발실·사전 검토·품질·발굴·회의·제작·검색) 순서대로, 개발실은 팀마다 개발·내부 검증·Codex 검증
+function aiRows(t) {
+  const out = [], seen = new Set();
+  for (const d of (t && t.depts) || []) {
+    if (!d || typeof d !== "object") continue;
+    const g = String(d.group || "그 밖"), sub = d.team ? String(d.team) : null;
+    const name = String(d.name || d.id || "이름 없음");
+    out.push({ group: g, team: sub, role: d.role ? String(d.role) : null, name, label: d.label ? String(d.label) : null, ai: aiVal(d.ai), model: aiModel(d.model), tool: "tool" in d ? aiVal(d.tool) : null });
+    seen.add(g);
+  }
+  return out;
+}
+function aiCount(t) { const rs = aiRows(t); return { n: rs.length, unset: rs.filter((r) => r.ai === AI_UNSET || r.model === AI_UNSET || r.tool === AI_UNSET).length }; }
+// ==== AI 배정 규칙 끝 ====
+
+async function loadAi(m) {
+  const r = await call(m, "get_file_contents", { owner: G.owner, repo: G.repo, path: AI_P, ref: G.branch });
+  if (!r.ok) return { st: "fail", why: r.why };
+  for (const t of r.ts) { const x = aiParse(String(t).trim()); if (x.st === "ok") return x; }
+  return { st: "fail", why: "shape" };
+}
+function aiInfo() {
+  const a = D && D.ai;
+  if (!a) return `배정표 미확인${live ? "" : "(예시 화면)"}`;
+  if (a.st !== "ok") return "배정표를 읽지 못함";
+  const c = aiCount(a.t);
+  return `부서 ${c.n}곳 · 미정 ${c.unset}곳`;
+}
+function vAi() {
+  const a = D && D.ai;
+  const head = `<section><h2>AI 배정</h2><p class="muted" style="margin:4px 0 0">부서마다 쓰는 AI와 모델이에요. 프로그램이 업무에 맞는 부서를 찾아 이 표대로 고르고, 미정이면 지금 쓰던 AI·모델을 그대로 써요. 여기서 고르거나 저장하지는 않아요.</p></section>`;
+  if (!a) return head + `<section class="pn"><p class="muted">배정표 미확인${live ? "" : " — 예시 화면에서는 실제 배정표를 읽지 않아요"}.</p></section>`;
+  if (a.st !== "ok") return head + `<section class="pn"><p class="red"><b>배정표를 읽지 못함</b> — ${E(WHY[a.why] || WHY.fail)}. 미정과는 달라요: 표 자체를 못 읽었어요. 프로그램은 지금 쓰던 AI·모델로 계속 일해요.</p><p class="small muted">${E(AI_P)}</p></section>`;
+  const rs = aiRows(a.t), groups = [...new Set(rs.map((r) => r.group))];
+  const cell = (v) => v === AI_UNSET ? `<td class="wn">미정</td>` : `<td>${E(v)}</td>`;
+  const body = groups.map((g) => {
+    const xs = rs.filter((r) => r.group === g), teams = [...new Set(xs.map((r) => r.team).filter(Boolean))];
+    const rowOf = (r) => `<tr><th class="it">${E(r.team ? r.role || r.name : r.name)}${r.label ? ` <span class="small muted">(${E(r.label)})</span>` : ""}</th>${cell(r.ai)}${cell(r.model)}<td>${r.tool ? (r.tool === AI_UNSET ? `<span class="wn">도구 미정</span>` : E(r.tool)) : ""}</td></tr>`;
+    return `<tr class="gh"><th colspan="4">${E(g)}</th></tr>` + (teams.length ? teams.map((t) => `<tr class="gh"><th colspan="4" style="padding-left:18px">${E(t)}</th></tr>` + xs.filter((r) => r.team === t).map(rowOf).join("")).join("") + xs.filter((r) => !r.team).map(rowOf).join("") : xs.map(rowOf).join(""));
+  }).join("");
+  const others = Array.isArray(a.t.others) ? a.t.others.filter((o) => o && o.name) : [];
+  return head + `<section class="pn"><div class="pst-w"><table class="pst ait"><thead><tr><th>부서</th><th>AI</th><th>모델</th><th>도구</th></tr></thead><tbody>${body}</tbody></table></div>
+<p class="small muted" style="margin:8px 0 0">품질팀은 개발실과 따로 있는 조직이에요(팀 검증과 다른 AI). 팀 검증(내부 검증·Codex 검증)은 Codex예요.${a.t.updated ? ` · 배정표 ${E(hm(a.t.updated))}` : ""}</p></section>
+${others.length ? `<section class="pn"><h3>다른 AI</h3>${others.map((o) => `<p class="small"><b>${E(o.name)}</b> — 키: PC에서 확인 — 성화가 가입·키 발급 뒤 연결</p>`).join("")}</section>` : ""}`;
+}
+
+// ==== PC 동기화 규칙(3차, 업무전달-23) — 화면 없이 도는 순수 함수(시험이 이 덩어리만 떼어 돌림) ====
+// 환경 목록 값 네 가지: ok(설치됨·버전) · none(미설치 확인) · nover(설치됐지만 버전 확인 실패) · unknown(설치 여부 미확인)
+// 고정값 종류: fixed(버전·내용 고정) · none(기준 정할 때 모두 미설치 — 고정 버전 없음) · open(정할 값을 아직 확인 못 함) · fail(기준 PC 값을 확인 못 해 고정 못 함)
+const PS_DIR = "전달메모/대화/환경";
+const PS_TOOLS = ["node", "git", "gh", "claude", "codex"];
+const PS_KINDS = { tools: "도구", plugins: "Claude Code 플러그인", settings: "전역 규칙·공통 설정" };
+const psOkPc = (p) => typeof p === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(p);
+// 기록 모양 검사 — 모양이 다른 기준·요청을 그대로 쓰면 화면 전체가 멈춘다(읽지 못한 기록으로 돌린다)
+const psObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+const psOkPin = (p) => psObj(p) && typeof p.id === "string" && psOkPc(p.base) && Array.isArray(p.pcs) && p.pcs.every(psOkPc) && new Set(p.pcs).size === p.pcs.length && p.pcs.length >= 2 && p.pcs.includes(p.base) && psObj(p.tools) && psObj(p.plugins) && psObj(p.settings);
+const psOkReq = (q) => psObj(q) && typeof q.id === "string" && typeof q.pin === "string" && !!q.pin && psObj(q.parts); // 어느 기준의 요청인지 모르면 결과를 셀 수 없다
+function psItems(envs, pin) {
+  const pl = new Set(), st = new Set();
+  for (const e of envs || []) { for (const n of Object.keys((e.plugins && e.plugins.items) || {})) pl.add(n); for (const n of Object.keys(e.settings || {})) st.add(n); }
+  if (pin) { for (const n of Object.keys(pin.plugins || {})) pl.add(n); for (const n of Object.keys(pin.settings || {})) st.add(n); }
+  return [...PS_TOOLS.map((name) => ({ kind: "tools", name })), ...[...pl].sort().map((name) => ({ kind: "plugins", name })), ...[...st].sort().map((name) => ({ kind: "settings", name }))];
+}
+function psVal(env, kind, name) {
+  if (!env) return { st: "unknown", why: "이 PC의 환경 목록이 아직 없음" };
+  if (kind === "tools") return (env.tools && env.tools[name]) || { st: "unknown", why: "목록에 이 도구가 없음" };
+  if (kind === "plugins") { const p = env.plugins || {}; if (p.st !== "ok") return { st: "unknown", why: p.why || "플러그인 목록을 확인하지 못함" }; return (p.items || {})[name] || { st: "none" }; }
+  return (env.settings || {})[name] || { st: "unknown", why: "목록에 이 설정이 없음" };
+}
+const psEnvOf = (envs, pc) => (envs || []).find((e) => e && e.pc === pc) || null;
+const psLabel = (envs, pc) => { const e = psEnvOf(envs, pc); return e && e.label ? `${e.label} PC(${pc})` : pc; };
+// 도구·플러그인 버전: 기준 PC를 처음 고를 때
+function psFirst(kind, name, base, envs) {
+  const b = psVal(psEnvOf(envs, base), kind, name), others = (envs || []).filter((e) => e.pc !== base).map((e) => ({ pc: e.pc, v: psVal(e, kind, name) }));
+  if (b.st === "ok") return { k: "fixed", v: b.v, from: base };
+  if (b.st === "nover") return { k: "fail", why: "기준 PC에 설치됐지만 버전을 확인하지 못함 — 임의의 버전으로 고정하지 않음" };
+  if (b.st === "unknown") return { k: "fail", why: "기준 PC의 설치 여부를 확인하지 못함" + (b.why ? ` — ${b.why}` : "") };
+  const ok = others.filter((o) => o.v.st === "ok"), bad = others.filter((o) => o.v.st === "nover" || o.v.st === "unknown");
+  if (bad.length) return { k: "open", why: bad.map((o) => `${o.pc}: ${o.v.st === "nover" ? "설치됐지만 버전 확인 실패" : "설치 여부 미확인"}`).join(", ") + " — 확인될 때까지 바꾸지 않음" };
+  if (!ok.length) return { k: "none" }; // 모두 미설치 — 설치 상태 일치, 설치할 버전 없음
+  if (new Set(ok.map((o) => o.v.v)).size > 1) return { k: "open", why: "기준 PC에 없고 다른 PC들의 버전이 서로 다름" };
+  return { k: "fixed", v: ok[0].v.v, from: ok[0].pc }; // 기준 PC에 없고 다른 PC에만 있음 → 그 버전(삭제하지 않음)
+}
+// 설정: 기준 PC의 내용을 고정 — 저장소에서 다시 가져올 수 있을 때만(내용 비교값만으로 복원할 수 있다고 보지 않음)
+function psFirstSetting(name, base, envs) {
+  const b = psVal(psEnvOf(envs, base), "settings", name);
+  if (b.st === "ok" && b.pin) return { k: "fixed", blob: b.hash, commit: b.pin.commit, branch: b.pin.branch, from: base };
+  if (b.st === "ok") return { k: "fail", why: "기준 PC의 내용을 저장소에서 다시 가져올 수 없음 — " + (b.pinWhy || "이유 모름") };
+  if (b.st === "none") return { k: "fail", why: "기준 PC에 이 설정 파일이 없음" };
+  return { k: "fail", why: "기준 PC의 설정을 확인하지 못함" + (b.why ? ` — ${b.why}` : "") };
+}
+function psPinFrom(envs, base, at, id) {
+  const pin = { v: 1, id, at, base, by: "성화(새 현황판)", pcs: (envs || []).map((e) => e.pc).filter(psOkPc).sort(), envAt: {}, tools: {}, plugins: {}, settings: {} };
+  for (const e of envs || []) pin.envAt[e.pc] = e.at || null;
+  for (const it of psItems(envs, null)) pin[it.kind][it.name] = it.kind === "settings" ? psFirstSetting(it.name, base, envs) : psFirst(it.kind, it.name, base, envs);
+  return pin;
+}
+// 처음에 모두 없던(또는 정할 값을 몰랐던) 항목 — 지금 두 PC를 함께 보고 한 번만 정한다(각 PC가 따로 정하지 않음). 이미 고정한 값은 그대로
+function psLaterOne(kind, name, pin, envs) {
+  const vs = (pin.pcs || []).map((pc) => ({ pc, v: psVal(psEnvOf(envs, pc), kind, name) }));
+  const bad = vs.filter((x) => x.v.st === "nover" || x.v.st === "unknown");
+  if (bad.length) return { k: "open", why: bad.map((x) => `${x.pc}: ${x.v.st === "nover" ? "설치됐지만 버전 확인 실패" : "설치 여부 미확인" + (x.v.why ? `(${x.v.why})` : "")}`).join(", ") + " — 확인될 때까지 바꾸지 않음" };
+  const ok = vs.filter((x) => x.v.st === "ok");
+  if (!ok.length) return { k: "none" };
+  const vers = new Set(ok.map((x) => x.v.v));
+  if (vers.size === 1) return { k: "fixed", v: ok[0].v.v, from: ok.length === 1 ? ok[0].pc : "양쪽", later: true };
+  const b = ok.find((x) => x.pc === pin.base);
+  if (b) return { k: "fixed", v: b.v.v, from: pin.base, later: true }; // 서로 다른 버전 → 처음 고른 기준 PC의 버전
+  return { k: "open", why: "기준 PC에 없고 다른 PC들의 버전이 서로 다름" };
+}
+// → { pin(새 고정값), added: [{kind,name,to}] } — added가 있으면 새 번호로 기록해야 함
+function psLater(pin, envs, at, id) {
+  if (!pin) return { pin, added: [] };
+  const next = JSON.parse(JSON.stringify(pin)), added = [];
+  for (const it of psItems(envs, pin)) {
+    if (it.kind === "settings") continue;
+    const cur = (pin[it.kind] || {})[it.name];
+    if (cur && (cur.k === "fixed" || cur.k === "fail")) continue; // 이미 고정 · 기준 PC 값 확인 실패는 다시 고를 때만 바뀜
+    const r = psLaterOne(it.kind, it.name, pin, envs);
+    if (r.k === "fixed") { next[it.kind][it.name] = { ...r, at }; added.push({ kind: it.kind, name: it.name, to: r.v }); }
+    else if (!cur || cur.k !== r.k || cur.why !== r.why) next[it.kind][it.name] = r; // 상태 글만 갱신(고정 아님)
+  }
+  if (added.length) { next.id = id; next.prev = pin.id; next.at2 = at; }
+  return { pin: added.length ? next : pin, preview: next, added };
+}
+const psTargetOf = (pin, kind, name) => (pin && pin[kind] && pin[kind][name]) || (kind === "plugins" ? { k: "none" } : null);
+const psShow = (v, kind) => !v ? "-" : v.st === "ok" ? (kind === "settings" ? `있음 · ${String(v.hash || "").slice(0, 7)}` : v.v) : v.st === "none" ? (kind === "settings" ? "파일 없음" : "미설치") : v.st === "nover" ? "설치됨 · 버전 확인 실패" : kind === "settings" ? "확인 못 함" : "설치 여부 미확인";
+// 한 PC 칸 판정 → { st: 같음|일치|다름|확인 실패|고정 못 함|미정|기준 없음, act?, why? }
+function psJudge(target, val, kind) {
+  if (!target) return { st: "기준 없음" };
+  if (target.k === "fail") return { st: "고정 못 함", why: target.why };
+  if (target.k === "open") return { st: "미정", why: target.why };
+  if (val.st === "unknown") return { st: "확인 실패", why: "설치 여부·내용을 확인하지 못함" + (val.why ? ` — ${val.why}` : "") };
+  if (target.k === "none") return val.st === "none" ? { st: "일치" } : val.st === "nover" ? { st: "확인 실패", why: "설치됐지만 버전을 확인하지 못함" } : { st: "다름", why: "동기화 때 정함" };
+  if (kind === "settings") {
+    if (val.st === "ok" && val.hash === target.blob) return { st: "같음" };
+    return { st: "다름", act: val.st === "none" ? "고정한 내용 넣기" : "고정한 내용으로 맞추기" };
+  }
+  if (val.st === "nover") return { st: "확인 실패", why: "설치됐지만 버전을 확인하지 못함" };
+  if (val.st === "ok" && val.v === target.v) return { st: "같음" };
+  return { st: "다름", act: val.st === "none" ? `${target.v} 설치` : `${val.v} → ${target.v}로 변경` };
+}
+// 화면 표 한 줄씩: 각 PC 값·판정, 고정값(동기화 때 새로 정할 것은 pre)
+function psRows(pin, envs) {
+  const pcs = pin ? pin.pcs : (envs || []).map((e) => e.pc).sort();
+  const pv = pin ? psLater(pin, envs, null, null).preview : null;
+  return psItems(envs, pin).map((it) => {
+    const t0 = pin ? psTargetOf(pin, it.kind, it.name) : null, t = pv ? psTargetOf(pv, it.kind, it.name) : null;
+    const pre = !!(t0 && t && t0.k !== "fixed" && t.k === "fixed");
+    const cells = pcs.map((pc) => { const v = psVal(psEnvOf(envs, pc), it.kind, it.name); return { pc, v, j: psJudge(t, v, it.kind) }; });
+    return { ...it, target: t, pre, cells };
+  });
+}
+// 동기화 요청: PC마다 맞출 고정값(fixed만). 같은 고정값을 두 PC 몫에 같이 넣는다
+function psRequest(pin, id, at) {
+  const part = { tools: {}, plugins: {}, settings: {} };
+  for (const kind of ["tools", "plugins"]) for (const [n, t] of Object.entries(pin[kind] || {})) if (t && t.k === "fixed") part[kind][n] = { v: t.v };
+  for (const [n, t] of Object.entries(pin.settings || {})) if (t && t.k === "fixed") part.settings[n] = { blob: t.blob, commit: t.commit, branch: t.branch };
+  const parts = {}; for (const pc of pin.pcs || []) parts[pc] = JSON.parse(JSON.stringify(part));
+  return { v: 1, id, at, pin: pin.id, by: "성화(새 현황판)", parts };
+}
+// 플러그인 목록을 읽지 못한 PC인데 플러그인 줄이 하나도 없으면(알려진 플러그인이 없음) 어느 줄에도 그 사실이 안 나온다 — 따로 알린다
+function psNoList(pcs, envs, rows) {
+  if ((rows || []).some((r) => r.kind === "plugins")) return [];
+  return (pcs || []).map((pc) => ({ pc, e: psEnvOf(envs, pc) })).filter((x) => x.e && (x.e.plugins || {}).st !== "ok").map((x) => ({ pc: x.pc, why: (x.e.plugins || {}).why || "플러그인 목록을 확인하지 못함" }));
+}
+const PS_BAD = new Set(["충돌", "권한 부족", "실패", "방법 미확인", "확인 실패"]);
+// 결과 항목은 '맞음'이거나 아는 실패여야 한다 — 빈 값이나 모르는 판정은 버리지 않고 '확인 실패'로 남긴다(버리면 문제가 없는 것처럼 보임)
+const psResItem = (x) => psObj(x) && (x.st === "맞음" || PS_BAD.has(x.st)) ? x : { kind: (psObj(x) && x.kind) || "", name: (psObj(x) && x.name) || "결과 항목", st: "확인 실패", why: "결과 항목 모양이 달라 읽지 못함" };
+// 전체 판정. 요청 보낸 것과 실제로 맞춰진 것을 나눈다 — 두 PC가 다시 확인한 실제 값이 모두 고정값과 같고, 기다리는 결과·문제가 없을 때만 '전체 일치'
+// err: { pin, req } 기록을 읽지 못한 이유 — 읽지 못한 것을 '없음'이나 '일치'로 보지 않는다
+function psState(pin, envs, req, results, err) {
+  if (!envs || !envs.length) return { k: "empty", done: false, text: "PC가 아직 환경을 올리지 않았어요", left: [], wait: [], probs: [] };
+  if (!pin && err && err.pin) return { k: "err", done: false, text: "기준 기록을 읽지 못했어요 — 맞춰졌는지 확인 못 함", left: [], wait: [], probs: [] };
+  if (!pin) return { k: "nopin", done: false, text: "기준 PC를 고르세요", left: [], wait: [], probs: [] };
+  const rows = psRows(pin, envs), left = [], wait = [], probs = [];
+  for (const pc of pin.pcs) if (!psEnvOf(envs, pc)) left.push(`${pc}: 환경 목록 없음(미확인)`);
+  const nolist = psNoList(pin.pcs, envs, rows);
+  for (const x of nolist) left.push(`${x.pc} · Claude Code 플러그인 목록: 확인 실패(${x.why})`);
+  for (const r of rows) for (const c of r.cells) {
+    if (c.j.st === "같음" || c.j.st === "일치") continue;
+    left.push(`${c.pc} · ${r.name}: ${c.j.st}${c.j.act ? `(${c.j.act})` : c.j.why ? `(${c.j.why})` : ""}`);
+  }
+  // 지금 기준으로 보낸 요청만 센다 — 기준을 다시 고르면 옛 기준의 실패·대기는 새 기준의 판정이 아니다(PC도 옛 기준의 요청은 하지 않음)
+  // 기준의 PC가 요청에서 빠졌거나 몫의 모양이 다르면 그 PC는 이 요청으로 맞춰지지 않는다 — 기다릴 결과가 없다고 넘기지 않는다
+  if (req && req.pin === pin.id) for (const pc of new Set([...pin.pcs, ...Object.keys(req.parts || {})])) {
+    if (!psObj((req.parts || {})[pc])) { probs.push({ pc, name: "요청 기록", kind: "", st: "확인 실패", why: "요청에 이 PC의 몫이 없거나 읽지 못함 — 동기화를 다시 눌러 주세요" }); continue; }
+    const res = (results || {})[pc];
+    if (!res) { wait.push(pc); continue; }
+    if (!Array.isArray(res.items)) { probs.push({ pc, name: "결과 기록", kind: "", st: "확인 실패", why: "결과 파일 모양이 달라 읽지 못함" }); continue; }
+    for (const x of res.items.map(psResItem)) if (PS_BAD.has(x.st)) probs.push({ pc, name: x.name, kind: x.kind, st: x.st, why: x.why || "" });
+  }
+  const noReq = !!(err && err.req), done = !noReq && !left.length && !wait.length && !probs.length;
+  const text = done ? "전체 동기화 일치 — 두 PC에서 다시 확인한 값이 모두 고정값과 같아요"
+    : noReq ? `요청 기록을 읽지 못해 전체 일치인지 확인 못 함${left.length ? ` — 맞지 않은 항목 ${left.length}개` : ""}`
+    : wait.length ? `요청 보냄 — ${wait.join(", ")} 결과 기다리는 중(아직 맞춰졌는지 몰라요). 전체 동기화 미완료`
+    : `전체 동기화 미완료 — 맞지 않은 항목 ${left.length + probs.length}개`;
+  return { k: done ? "done" : noReq ? "err" : wait.length ? "wait" : "left", done, text, left, wait, probs, rows, nolist };
+}
+// ==== PC 동기화 규칙 끝 ====
+
+// ---- 3차: PC 동기화 방 — 두 PC 환경 비교·기준 고르기·동기화 단추(쓰기는 기존 길 put: 파일 하나 만들기만) ----
+async function loadPs(m) {
+  const d = await lsDir(m, PS_DIR);
+  if (d.st === "none" || d.st === "empty") return { st: "ok", envs: [], pin: null, req: null, results: {} };
+  if (d.st !== "ok") return { st: d.st, envs: [] };
+  const envs = (await Promise.all(d.items.filter((x) => !x.dir && /^[A-Za-z0-9_-]{1,60}\.json$/.test(x.name)).map((x) => getJson(m, `${PS_DIR}/${x.name}`, "tools"))))
+    .filter((e) => e && psOkPc(e.pc) && d.items.some((x) => x.name === `${e.pc}.json`)).sort((a, b) => a.pc.localeCompare(b.pc));
+  const latest = async (sub, key, ok) => {
+    if (!d.items.some((x) => x.dir && x.name === sub)) return { v: null };
+    const l = await lsDir(m, `${PS_DIR}/${sub}`);
+    if (l.st === "empty" || l.st === "none") return { v: null };
+    if (l.st !== "ok") return { err: l.st };
+    const n = l.items.filter((x) => /^[0-9A-Za-z_-]{6,80}\.json$/.test(x.name)).map((x) => x.name).sort().pop();
+    if (!n) return { v: null };
+    const j = await getJson(m, `${PS_DIR}/${sub}/${n}`, key);
+    return j && j.id === n.slice(0, -5) && ok(j) ? { v: j } : { err: "shape" }; // 모양이 다른 기록은 '읽지 못함' — 그대로 쓰면 화면 전체가 멈춤
+  };
+  const [p, q] = await Promise.all([latest("기준", "base", psOkPin), latest("요청", "parts", psOkReq)]);
+  const results = {};
+  if (q.v && d.items.some((x) => x.dir && x.name === "결과")) {
+    const l = await lsDir(m, `${PS_DIR}/결과`);
+    const ns = l.st === "ok" ? l.items.map((x) => x.name).filter((n) => n.startsWith(q.v.id + ".") && n.endsWith(".json")) : [];
+    for (const r of await Promise.all(ns.map((n) => getJson(m, `${PS_DIR}/결과/${n}`, "items")))) if (r && r.req === q.v.id && psOkPc(r.pc)) results[r.pc] = { ...r, items: Array.isArray(r.items) ? r.items.map(psResItem) : null }; // items가 목록이 아니면 '읽지 못한 결과'로
+  }
+  return { st: "ok", envs, pin: p.v || null, pinErr: p.err || null, req: q.v || null, reqErr: q.err || null, results };
+}
+const PSW = { busy: false, msg: "", confirm: null };
+const psTest = (ps) => !live || (ps.envs || []).some((e) => e.test);
+function psInfo() {
+  const ps = D && D.ps;
+  if (!ps) return "PC 동기화 미확인";
+  if (ps.st !== "ok") return `PC 동기화 미확인(${WHY[ps.st] || WHY.fail})`;
+  const s = psState(ps.pin, ps.envs, ps.req, ps.results, { pin: ps.pinErr, req: ps.reqErr });
+  return s.k === "empty" ? "환경 목록 없음" : s.k === "err" ? "PC 동기화 기록 읽지 못함 · 확인 못 함" : s.k === "nopin" ? `PC ${ps.envs.length}대 · 기준 고르기 전` : s.done ? "두 PC 전체 일치" : s.k === "wait" ? "요청 보냄 · 결과 기다림" : `미완료 · 남은 항목 ${s.left.length + s.probs.length}개`;
+}
+const PS_CLS = { 같음: "ok", 일치: "ok", 다름: "df" };
+function psTargetHtml(r) {
+  const t = r.target;
+  if (!t) return `<span class="muted">기준을 고르면 정해져요</span>`;
+  if (t.k === "fail") return `<span class="wn">고정 못 함</span><div class="small">${E(t.why)}</div>`;
+  if (t.k === "open") return `<span class="wn">아직 못 정함</span><div class="small">${E(t.why)}</div>`;
+  if (t.k === "none") return `고정 버전 없음<div class="small muted">처음에 모두 미설치 — 설치 상태 일치</div>`;
+  const what = r.kind === "settings" ? `내용 고정 · ${E(String(t.blob).slice(0, 7))}` : `<b>${E(t.v)}</b>`;
+  const from = t.from === "양쪽" ? "양쪽 같은 버전" : `${E(psLabel(D.ps.envs, t.from))}의 값`;
+  return `${what}<div class="small muted">${r.pre ? "동기화 단추를 누를 때 이 버전으로 처음 고정 · " : t.later ? "나중에 고정 · " : ""}${from}</div>`;
+}
+function psCell(c, kind, baseMoved) {
+  const cls = PS_CLS[c.j.st] || (c.j.st === "기준 없음" ? "" : "wn");
+  return `<td class="${cls}">${E(psShow(c.v, kind))}${baseMoved ? `<div class="small red">기준 PC — 고정 뒤 달라짐</div>` : ""}${c.j.st !== "기준 없음" ? `<div class="small">${E(c.j.st)}${c.j.act ? ` — ${E(c.j.act)}` : ""}</div>` : ""}${c.v.why && c.v.st !== "ok" ? `<div class="small muted">${E(c.v.why)}</div>` : ""}</td>`;
+}
+function vPcsync() {
+  const ps = D.ps;
+  const head = `<section class="pn"><h2>PC 동기화 ${psTest(ps || { envs: [] }) && ps && ps.envs && ps.envs.length ? `<span class="tag b">시험용 자료</span>` : ""}</h2><p class="muted" style="margin:4px 0 0">집 PC·학교 PC의 도구(node·git·gh·claude·codex)·Claude Code 플러그인·전역 규칙과 공통 설정을 비교해요. 기준 PC를 한 번 고르면 그때 값을 고정하고, 동기화 단추 하나로 두 PC를 그 값에 맞춰요. 한쪽에만 있는 것은 없는 쪽에 설치하고, 지우지 않아요. AI를 부르지 않아요.</p></section>`;
+  if (!ps) return head + `<section class="pn"><p class="muted">아직 환경 목록을 읽지 못했어요(GitHub 커넥터 연결 확인 중). 시험용 값을 대신 보이지 않아요.</p></section>`;
+  if (ps.st !== "ok") return head + `<section class="pn"><p class="red">환경 목록을 읽지 못했어요 — ${E(WHY[ps.st] || WHY.fail)}</p></section>`;
+  const s = psState(ps.pin, ps.envs, ps.req, ps.results, { pin: ps.pinErr, req: ps.reqErr });
+  if (s.k === "empty") return head + `<section class="pn"><p><b>PC가 아직 환경을 올리지 않았어요</b></p><p class="small muted">두 PC의 대화 감시 프로그램이 새 코드로 돌면 환경 목록을 올려요(PC 반영 전).</p></section>`;
+  const pcs = ps.pin ? ps.pin.pcs : ps.envs.map((e) => e.pc), rows = psRows(ps.pin, ps.envs);
+  const ghost = !ps.pin && pcs.length === 1; // 한 PC만 올림 — 다른 PC는 미확인
+  const nolist = psNoList(pcs, ps.envs, rows);
+  const canWrite = !psTest(ps) && !PSW.busy; // 저장소에 시험용 환경 파일이 있을 때도 실제 기준·요청을 쓰지 않는다
+  const pcHead = (pc) => { const e = psEnvOf(ps.envs, pc); return `<th>${E(psLabel(ps.envs, pc))}${ps.pin && ps.pin.base === pc ? ` <span class="tag">기준</span>` : ""}<div class="small muted">${e ? `확인 ${hm(e.at)}` : "환경 목록 없음 — 미확인"}</div></th>`; };
+  const pick = ps.envs.length >= 2 ? pcs.map((pc) => psEnvOf(ps.envs, pc) ? `<button type="button" data-psbase="${E(pc)}"${PSW.busy ? " disabled" : ""}>${PSW.confirm === pc ? "한 번 더 누르면 기준을 바꿔요" : ps.pin ? `${E(psLabel(ps.envs, pc))}를 기준으로 다시 고르기` : `이 PC를 기준으로 — ${E(psLabel(ps.envs, pc))}`}</button>` : "").join(" ") : `<span class="small muted">두 PC의 환경 목록이 모두 올라와야 기준을 고를 수 있어요.</span>`;
+  const basePn = `<section class="pn">${ps.pin ? `<p><b>기준: ${E(psLabel(ps.envs, ps.pin.base))}</b> <span class="muted small">${hm(ps.pin.at)}에 고정${ps.pin.at2 ? ` · ${hm(ps.pin.at2)}에 처음 고정한 항목 더함` : ""}</span></p><p class="small muted">PC 환경이 바뀌거나 동기화 단추를 눌러도 고정값은 그대로예요. 다시 고를 때만 바뀌어요.</p><div class="small">${pick}</div>`
+    : `<p><b>기준 PC를 고르세요</b></p><p class="small muted">고른 PC의 지금 버전·설정을 고정해요. 기준 PC에 없고 다른 PC에만 있는 것은 다른 PC의 버전으로 고정해요.</p><div>${pick}</div>`}
+${ps.pinErr ? `<p class="small red">기준 기록을 읽지 못했어요(${E(WHY[ps.pinErr] || WHY.fail)}) — 기준이 없는 것으로 보지 않아요.</p>` : ""}</section>`;
+  const groups = Object.keys(PS_KINDS).map((k) => { const rs = rows.filter((r) => r.kind === k); return rs.length ? `<tr class="gh"><th colspan="${pcs.length + (ghost ? 1 : 0) + 3}">${PS_KINDS[k]}</th></tr>` + rs.map((r) => {
+    const acts = r.cells.filter((c) => c.j.act).map((c) => `${E(psLabel(ps.envs, c.pc))}: ${E(c.j.act)}`);
+    return `<tr><th class="it">${E(r.name)}</th>${r.cells.map((c) => psCell(c, r.kind, ps.pin && c.pc === ps.pin.base && r.target && r.target.k === "fixed" && r.target.from === c.pc && c.j.st === "다름")).join("")}${ghost ? `<td class="wn">미확인</td>` : ""}<td>${psTargetHtml(r)}</td><td class="small">${acts.join("<br>") || (r.cells.every((c) => PS_CLS[c.j.st] === "ok") ? `<span class="muted">맞출 것 없음</span>` : "")}</td></tr>`; }).join("")
+    : k === "plugins" && nolist.length ? `<tr class="gh"><th colspan="${pcs.length + (ghost ? 1 : 0) + 3}">${PS_KINDS[k]}</th></tr><tr><th class="it">플러그인 목록</th>${pcs.map((pc) => { const x = nolist.find((y) => y.pc === pc); return x ? `<td class="wn">확인 못 함<div class="small muted">${E(x.why)}</div></td>` : `<td class="muted">${psEnvOf(ps.envs, pc) ? "플러그인 없음" : "-"}</td>`; }).join("")}${ghost ? `<td class="wn">미확인</td>` : ""}<td class="muted">-</td><td class="small">목록을 확인한 뒤에 비교할 수 있어요</td></tr>` : ""; }).join("");
+  const table = `<section class="pn"><div class="pst-w"><table class="pst"><thead><tr><th>항목</th>${pcs.map(pcHead).join("")}${ghost ? `<th>다른 PC<div class="small muted">환경 목록 없음 — 미확인</div></th>` : ""}<th>고정값</th><th>맞출 내용</th></tr></thead><tbody>${groups}</tbody></table></div></section>`;
+  const req = ps.req, resPn = req ? `<section class="pn"><h3>마지막 동기화 요청${ps.pin && req.pin !== ps.pin.id ? ` <span class="tag">이전 기준</span>` : ""} <span class="muted small">${hm(req.at)}</span></h3>${Object.keys(req.parts || {}).map((pc) => { const r = ps.results[pc];
+      return `<p class="small"><b>${E(psLabel(ps.envs, pc))}</b>: ${r && !Array.isArray(r.items) ? `<span class="wn">결과 기록을 읽지 못함 — 미확인</span>` : r ? `처리함 ${hm(r.at)} — 다시 확인한 결과 ${(r.items || []).filter((x) => x.st === "맞음").length}개 맞음${(r.items || []).filter((x) => x.st !== "맞음").length ? `, ${(r.items || []).filter((x) => x.st !== "맞음").length}개 못 맞춤` : ""}` : `<span class="wn">결과를 아직 받지 못함 — 미확인</span>`}</p>`; }).join("")}
+${s.probs.length ? `<ul class="small">${s.probs.map((p) => `<li class="red">${E(psLabel(ps.envs, p.pc))} · ${E(p.name)} — ${E(p.st)}: ${E(p.why)}</li>`).join("")}</ul>` : ""}</section>` : "";
+  const sync = `<section class="pn"><p class="${s.done ? "" : "red"}"><b>${E(s.text)}</b></p>${s.left.length ? `<details><summary class="small">PC별로 맞지 않은 항목 ${s.left.length}개</summary><ul class="small">${s.left.map((t) => `<li>${E(t)}</li>`).join("")}</ul></details>` : ""}
+<p><button type="button" id="pssync"${ps.pin && canWrite ? "" : " disabled"}>동기화 — 두 PC를 고정값에 맞추기</button> <span class="small muted">${psTest(ps) ? "시험용 자료라 보내지 않아요." : !ps.pin ? "기준을 먼저 골라야 해요." : "누르면 두 PC에 요청을 보내요. 보낸 것만으로 맞춰진 것은 아니에요 — 두 PC가 다시 확인한 결과로 판정해요."}</span></p>
+${PSW.msg ? `<p class="small">${E(PSW.msg)}</p>` : ""}</section>`;
+  return head + basePn + sync + table + resPn;
+}
+async function psPick(pc) {
+  const ps = D && D.ps; if (!ps || PSW.busy) return;
+  if (psTest(ps)) { PSW.msg = "시험용 자료라 보내지 않아요."; render(); return; }
+  if (ps.pinErr) { PSW.msg = "기준 기록을 읽지 못한 상태라 바꾸지 않아요. 잠시 뒤 다시 눌러 주세요."; render(); return; }
+  if (ps.pin && PSW.confirm !== pc) { PSW.confirm = pc; PSW.msg = `${psLabel(ps.envs, pc)}를 기준으로 다시 고르면 이미 고정한 값이 바뀌어요. 같은 단추를 한 번 더 누르면 바꿔요.`; render(); return; }
+  PSW.confirm = null; PSW.busy = true; PSW.msg = "기준을 기록하는 중…"; render();
+  const at = kst(new Date()), id = rid("pin"), pin = psPinFrom(ps.envs, pc, at, id);
+  try { await put(`${PS_DIR}/기준/${id}.json`, pin, `PC 동기화: 기준 ${pc}`); ps.pin = pin; PSW.msg = `${psLabel(ps.envs, pc)}를 기준으로 고정했어요(${hm(at)}). 동기화 단추를 누르면 두 PC에 요청을 보내요.`; }
+  catch (e) { PSW.msg = `기준을 기록하지 못했어요 — ${e.message || e}. 고정값은 그대로예요.`; }
+  PSW.busy = false; render();
+}
+async function psSync() {
+  const ps = D && D.ps; if (!ps || PSW.busy) return;
+  if (psTest(ps)) { PSW.msg = "시험용 자료라 보내지 않아요."; render(); return; }
+  if (!ps.pin) { PSW.msg = "기준 PC를 먼저 고르세요."; render(); return; }
+  PSW.busy = true; PSW.confirm = null; PSW.msg = "요청을 보내는 중…"; render();
+  const at = kst(new Date()), L = psLater(ps.pin, ps.envs, at, rid("pin"));
+  try {
+    if (L.added.length) { await put(`${PS_DIR}/기준/${L.pin.id}.json`, L.pin, `PC 동기화: 처음 고정 ${L.added.map((a) => a.name).join(", ")}`); ps.pin = L.pin; }
+    const req = psRequest(ps.pin, rid("sync"), at);
+    await put(`${PS_DIR}/요청/${req.id}.json`, req, `PC 동기화: 요청 ${req.id}`);
+    ps.req = req; ps.results = {};
+    PSW.msg = `요청을 보냈어요(${hm(at)})${L.added.length ? ` — 처음 고정: ${L.added.map((a) => `${a.name} ${a.to}`).join(", ")}` : ""}. 두 PC가 처리하고 결과를 올리면 여기 보여요.`;
+  } catch (e) { PSW.msg = `요청을 보내지 못했어요 — ${e.message || e}. 두 PC에는 아무것도 가지 않았어요.`; }
+  PSW.busy = false; render();
+}
+
+const VIEWS = { bldg: vBldg, main: vMain, sec: vSec, hq: vHq, dev: vDev, qa: vQa, pcsync: vPcsync, ai: vAi };
+document.querySelector("nav").insertAdjacentHTML("beforeend", ROOMS.filter((r) => r.ready !== false).map((r) => `<a href="#${r.id}">${E(r.name)}</a>`).join("") + `<a href="#pcsync">PC 동기화</a><a href="#ai">AI 배정</a>`); // 공통 표의 방마다 이동 단추
+function render() {
+  const want = (location.hash || "#bldg").slice(1), v = VIEWS[want] || roomOf(want) ? want : "bldg";
+  for (const a of document.querySelectorAll("nav a")) { if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  beat();
+  const box = document.getElementById("v");
+  if (!D) { box.innerHTML = `<p class="muted">자료를 읽는 중…</p>`; return; }
+  if (composing) { redrawLater = true; return; } // 한글 조합 중에는 입력 칸을 갈아 끼우지 않음 — 조합이 끝나면 그린다
+  const back = keep();
+  box.innerHTML = VIEWS[v] ? VIEWS[v]() : vShelf(v);
+  back();
+}
+// 다시 그려도 대화 목록 스크롤·입력 칸(글·커서·포커스)·페이지 스크롤을 그대로 둔다(카드 74).
+// 맨 아래를 보고 있었거나, 처음 열었거나, 방금 보냈으면 맨 아래로. 위로 올려 읽는 중이면 그 자리.
+let toBottom = false;
+function keep() {
+  const doc = document, ta = doc.getElementById("msg"), ms = doc.getElementById("msgs");
+  const draft = ta ? ta.value : null, focused = !!ta && doc.activeElement === ta;
+  const sel = ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection] : null;
+  const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
+  const px = window.scrollX, py = window.scrollY;
+  return () => {
+    const ta2 = doc.getElementById("msg"), ms2 = doc.getElementById("msgs");
+    if (ta2 && draft != null) {
+      ta2.value = draft;
+      if (focused) { try { ta2.focus({ preventScroll: true }); } catch (e) { ta2.focus(); } try { ta2.setSelectionRange(sel[0], sel[1], sel[2] || "none"); } catch (e) {} }
+    }
+    if (ms2) ms2.scrollTop = toBottom || atEnd ? ms2.scrollHeight : top;
+    toBottom = false;
+    if (window.scrollX !== px || window.scrollY !== py) window.scrollTo(px, py);
+  };
+}
+
+// ---- 누르기 ----
+async function decide(card, choice) {
+  const c = cardOf(card); if (!c) return;
+  const k = `${c.card}:${c.v}`; if (sent[k]) return; // 같은 결정 회차는 한 번만(관리 프로그램도 같은 round 두 번째부터 무시)
+  sent[k] = { choice, at: kst(new Date()), sending: true }; render();
+  const id = rid("main"), path = `${P.req}/${id.slice(0, 4)}-${id.slice(4, 6)}/${id}.json`;
+  try {
+    if (!live) throw new Error("예시 자료라 보내지 않음");
+    await put(path, { id, from: "대표실", kind: "결정", card: c.card, choice, round: c.v, state: "대기", at: kst(new Date()) }, `대표실 결정: 카드 ${c.card} ${choice}`);
+    delete sent[k].sending; store.set("ieumV2Sent", sent);
+  } catch (e) { delete sent[k]; note(`보내지 못함 — ${e.message || e}`, true); }
+  render();
+}
+async function hide(id) {
+  if (!/^[\p{L}\p{N}_-]{1,80}$/u.test(id)) { note("이 메시지는 숨길 수 없는 번호예요", true); return; }
+  D.hidden.add(id); render();
+  try { if (live) await put(`${P.hide}/${id}.json`, { id, hiddenAt: kst(new Date()) }, `대화 숨김: ${id}`); }
+  catch (e) { D.hidden.delete(id); note(`숨기지 못함 — ${e.message || e}`, true); render(); }
+}
+async function clearAll() {
+  const k = kst(new Date()), name = `_비움-${k.slice(0, 10).replace(/-/g, "")}-${k.slice(11, 19).replace(/:/g, "")}.json`;
+  const before = D.cleared; D.cleared = Date.parse(k); render();
+  try { if (live) await put(`${P.hide}/${name}`, { before: k }, "대화 비우기"); }
+  catch (e) { D.cleared = before; note(`비우지 못함 — ${e.message || e}`, true); render(); }
+}
+async function send(ev) {
+  ev.preventDefault();
+  const ta = document.getElementById("msg"), btn = document.getElementById("sfb"), n = document.getElementById("sfn");
+  const raw = ta.value, text = mask(raw.trim()).slice(0, MAXLEN);
+  if (!text) { n.textContent = picked ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
+  if (!live) { n.textContent = "예시 자료라 보내지 않아요."; return; }
+  if (sending) return;
+  const pk = picked;
+  if (pk) { const c = checkFile(pk); if (!c.ok) { n.textContent = c.why; return; } }
+  sending = true; btn.disabled = true; n.textContent = pk ? "파일 올리는 중…" : "보내는 중…";
+  // 카드 75: 같은 글·같은 파일을 다시 보내면 같은 번호 — 끊긴 뒤 다시 보내도 첨부·말이 하나씩만.
+  // 글이나 파일을 바꿨으면 새 번호(앞의 것이 올라갔더라도 바꾼 내용이 사라지지 않게 — Codex 1회차 3)
+  const at = kst(new Date());
+  let id = null;
+  try {
+    let u8 = null, h = "";
+    if (pk) { u8 = new Uint8Array(await pk.file.arrayBuffer()); if (u8.length !== pk.size) throw new Error("파일을 다시 읽지 못했어요(고른 뒤 바뀜)"); h = await sha256hex(u8); }
+    if (!(draftId && draftId.text === text && draftId.sha === h)) draftId = { id: rid(""), text, sha: h };
+    id = draftId.id;
+    let attach = null;
+    if (pk) {
+      const ap = attachPath(id, pk.name), parts = Math.ceil(u8.length / AT.part);
+      const rec = { id, name: safeName(pk.name), type: AT.types[extOf(pk.name)], size: u8.length, sha256: h, by: "성화(새 현황판)", ...(parts > 1 ? { parts } : { b64: toB64(u8) }) };
+      // 같은 저장소에 동시에 쓰면 부딪혀 한 조각씩 차례로. 끊긴 뒤 다시 보내면 올린 조각은 건너뛴다
+      for (let i = draftId.up || 0; parts > 1 && i < parts; i++) {
+        const n2 = document.getElementById("sfn"); if (n2) n2.textContent = `파일 올리는 중… ${i + 1}/${parts} (창을 닫지 마세요)`;
+        await putOnce(partPath(ap, i), { id, part: i, sha256: h, b64: toB64(u8.subarray(i * AT.part, (i + 1) * AT.part)) }, `첨부 조각: ${id} ${i + 1}/${parts}`, ATW, "sha256");
+        draftId.up = i + 1;
+      }
+      await putOnce(ap, rec, `첨부: ${id} ${rec.name}`, ATW, "sha256");
+      attach = { name: rec.name, size: rec.size, path: ap };
+    }
+    await putOnce(`${P.talk}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}) }, `총괄 대화: ${id}`, G, "id");
+    draftId = null; picked = null; pickWhy = "";
+    pend.push({ id, text, at, ...(attach ? { attach } : {}) }); store.set("ieumV2Pend", pend.slice(-20)); // 보내는 동안 새로 고침이 입력 칸을 갈아 끼웠을 수 있어 지금 칸을 비운다(그사이 다른 글을 쓰기 시작했으면 그대로 둠)
+    const cur = document.getElementById("msg"); if (cur && cur.value === raw) cur.value = ""; sending = false; toBottom = true; render();
+  } catch (e) { sending = false; const b2 = document.getElementById("sfb"), n2 = document.getElementById("sfn"); if (b2) b2.disabled = false; if (n2) n2.textContent = `보내지 못함 — ${e.message || e}. 글${pk ? "과 파일" : ""}은 그대로 있어요. 다시 보내도 두 번 가지 않아요.`; }
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.open) { const n = Number(t.dataset.open); openCard = openCard === n ? null : n; render(); }
+  else if (t.dataset.dec) { t.disabled = true; decide(Number(t.dataset.dec), t.dataset.ch); }
+  else if (t.dataset.hide) { t.disabled = true; hide(t.dataset.hide); }
+  else if (t.dataset.memo) { t.disabled = true; toMemo(t.dataset.memo); }
+  else if (t.id === "clr") clearAll();
+  else if ((t.id === "afb" || t.id === "afx") && sending) return; // 보내는 중에는 첨부를 바꾸지 않음(Codex 1회차 6)
+  else if (t.id === "afb") { const f = document.getElementById("af"); if (f) { f.value = ""; f.click(); } }
+  else if (t.id === "afx") { picked = null; pickWhy = ""; render(); }
+  else if (t.dataset.att) openAtt(t.dataset.att);
+  else if (t.dataset.save) saveAtt(t.dataset.save);
+  else if (t.id === "shh") { showHidden = !showHidden; render(); }
+  else if (t.dataset.file) { if (openKey === t.dataset.file && VW[openKey] && !VW[openKey].busy) { openKey = null; render(); } else openFile(t.dataset.file); }
+  else if (t.dataset.res) { const k = "res:" + t.dataset.res; if (openKey === k && VW[k] && !VW[k].busy) { openKey = null; render(); } else openRes(t.dataset.res); }
+  else if (t.dataset.vclose) { openKey = null; render(); }
+  else if (t.dataset.vsave) saveVw(t.dataset.vsave);
+  else if (t.dataset.rdate) loadRoom(t.dataset.rdate);
+  else if (t.dataset.psbase) psPick(t.dataset.psbase);
+  else if (t.id === "pssync") psSync();
+});
+document.addEventListener("submit", (e) => { if (e.target.id === "sf") send(e); });
+// 카드 75: 파일 고르기 — 받지 않는 종류·한도 넘음은 고를 때 바로 알리고 붙이지 않는다
+document.addEventListener("change", (e) => {
+  if (!e.target || e.target.id !== "af" || sending) return;
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const c = checkFile({ name: f.name, size: f.size });
+  if (c.ok) { picked = { file: f, name: safeName(f.name), size: f.size }; pickWhy = ""; } else { pickWhy = c.why; }
+  render();
+});
+// Ctrl+Enter(⌘+Enter)로 보내기. 그냥 Enter는 줄바꿈. 한글 조합 중이면 조합이 끝난 뒤 한 번만 보낸다.
+let afterIme = false;
+function submitChat() { const f = document.getElementById("sf"); if (!f || sending) return; if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true })); }
+document.addEventListener("keydown", (e) => {
+  if (!e.target || e.target.id !== "msg" || e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  if (e.isComposing || e.keyCode === 229) { afterIme = true; return; }
+  submitChat();
+});
+let composing = false, redrawLater = false;
+document.addEventListener("compositionstart", (e) => { if (e.target && e.target.id === "msg") composing = true; });
+document.addEventListener("compositionend", (e) => {
+  if (!e.target || e.target.id !== "msg") return;
+  composing = false;
+  if (redrawLater) { redrawLater = false; render(); }
+  if (afterIme) { afterIme = false; setTimeout(submitChat, 0); }
+});
+addEventListener("hashchange", () => { render(); enterRoom(); });
+function enterRoom() { const id = (location.hash || "").slice(1); if (roomOf(id)) loadRoom(id); } // 방에 들어올 때만 그 방 파일들의 수정일을 읽는다
+D = sample(); note("예시 자료(지어낸 카드) — 연결 확인 중"); render();
+refresh();
+const tick = setInterval(() => { if (live) refresh(); }, 60000);
+}
+</script>
+<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+</body>
+</html>

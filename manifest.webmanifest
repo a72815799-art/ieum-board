@@ -1,0 +1,16 @@
+{
+  "name": "이음랩 현황판",
+  "short_name": "현황판",
+  "description": "이음랩 사무실 현황판 — 핸드폰에 설치해 쓰는 웹",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6e8c9",
+  "theme_color": "#8a4b32",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
