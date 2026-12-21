@@ -41,7 +41,9 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(
 #note.warn{color:var(--red);font-weight:700}
 main{display:flex;flex-direction:column;gap:18px}
 .pn{background:var(--pn);border:2px solid var(--ln);border-radius:14px;padding:16px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+body{word-break:keep-all;overflow-wrap:break-word}
+@media(max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}nav a{flex:0 0 auto;white-space:nowrap}}
 .muted{color:var(--mu)}.red{color:var(--red);font-weight:700}.small{font-size:14px}
 .bld{display:grid;grid-template-columns:minmax(0,1fr);max-width:880px;width:100%;margin:0 auto}
 .roof{height:48px;background:var(--roof);clip-path:polygon(6% 100%,50% 0,94% 100%);display:flex;align-items:flex-end;justify-content:center;color:#fff;font-family:"Do Hyeon",sans-serif;font-size:22px;padding-bottom:6px}
@@ -179,6 +181,7 @@ const rid = (from) => { const k = kst(new Date()); return k.slice(0, 10).replace
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 let D = null, live = false, showHidden = false, openCard = null, busy = false, sending = false;
+let clrArm = 0, lastHid = null; // 검토 12/21: 비우기는 한 번 더 눌러야 · 방금 숨긴 말 되돌리기({ id, at } — 15초 동안만 보임)
 let picked = null, pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
 const sent = store.get("ieumV2Sent") || {};
 const pend = store.get("ieumV2Pend") || [];
@@ -249,6 +252,14 @@ async function toMemo(id) {
 // PC 동기화 시험용 값(ps-sample)은 예시 모드(?fake=1)에서만 — 실제 목록 대신 띄우지 않음
 function sample() { try { const j = JSON.parse(document.getElementById("sample").textContent); let ps = null; if (/[?&]fake=1/.test(location.search)) try { ps = { st: "ok", ...JSON.parse(document.getElementById("ps-sample").textContent) }; } catch (e) {} return { ...j, ps, memos: j.memos || [], hidden: new Set(j.hidden || []) }; } catch (e) { return null; } }
 function clearedOf(list) { let t = 0; for (const n of list) { const x = n.match(/^_비움-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$/); if (x) t = Math.max(t, Date.parse(`${x[1]}-${x[2]}-${x[3]}T${x[4]}:${x[5]}:${x[6]}+09:00`)); } return t || null; }
+function marksOf(list) { // _숨김-/_보임-<번호>-<YYYYMMDD>-<HHMMSS>.json → 번호마다 가장 늦은 시각
+  const h = new Map(), s = new Map();
+  for (const n of list) { const x = String(n).match(/^_(숨김|보임)-([\p{L}\p{N}_-]{1,80})-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$/u); if (!x) continue;
+    const t = Date.parse(`${x[3]}-${x[4]}-${x[5]}T${x[6]}:${x[7]}:${x[8]}+09:00`), m = x[1] === "숨김" ? h : s; if (Number.isFinite(t) && t > (m.get(x[2]) ?? -1)) m.set(x[2], t); }
+  return { h, s };
+}
+const stampOf = (k) => `${k.slice(0, 10).replace(/-/g, "")}-${k.slice(11, 19).replace(/:/g, "")}`;
+const okHideId = (id) => /^[\p{L}\p{N}_-]{1,80}$/u.test(String(id || ""));
 async function load() {
   const m = await mcp();
   if (!m) return null;
@@ -260,7 +271,7 @@ async function load() {
   const hl = await names(m, P.hide);
   const memos = await loadMemos(m);
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), cleared: clearedOf(hl) };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl) };
 }
 async function refresh() {
   if (busy) return; busy = true;
@@ -270,6 +281,7 @@ async function refresh() {
   if (r && !r.error) {
     for (const id of (D && live ? D.hidden : [])) r.hidden.add(id); // 방금 숨긴 것이 아직 안 올라왔어도 유지
     if (D && live && D.cleared && (!r.cleared || r.cleared < D.cleared)) r.cleared = D.cleared;
+    if (D && live && D.marks) for (const k of ["h", "s"]) for (const [id, t] of D.marks[k]) if (t > (r.marks[k].get(id) ?? -1)) r.marks[k].set(id, t); // 방금 누른 숨김·다시 보이기 유지
     const first = !live; D = r; live = true; note(`실제 자료 · ${hm(kst(new Date()))}에 읽음`);
     if (first) setTimeout(enterRoom, 0); // 방 주소로 바로 열었으면 첫 자료를 읽은 뒤 그 방 수정일을 읽음
   } else {
@@ -411,6 +423,7 @@ ${extra}${c.next ? `<details><summary>기록 보기</summary><p>${link(c.next)}<
 function beat() {
   const el = document.getElementById("beat");
   if (!D) { el.className = "unk"; el.textContent = "관리 프로그램 확인 중"; return; }
+  if (!live) { el.className = "unk"; el.textContent = "예시 자료 화면 — 관리 프로그램 상태는 연결된 뒤에 보여요"; return; } // 검토 12/21: 예시인데 초록 '정상 작동'이면 헷갈림
   // 관리 프로그램 박동은 PC 접속 기록의 boardAt만 봄(요청함 감시가 바로 반영해도 _모두.json 시각은 바뀌므로 뺌). 어느 PC든 살아 있으면 10분 뒤 넘겨받아 처리하므로 가장 최근 것
   const beats = (D.pcs || []).map((p) => Date.parse(p.boardAt || "")).filter(Number.isFinite);
   const ts = beats.length || live ? beats : [Date.parse(D.all.at || "")].filter(Number.isFinite); // 실제 자료에서 박동이 없으면 '확인 못 함'
@@ -436,7 +449,7 @@ function vMain() {
   const lanes = Object.entries(a.lanes || {});
   return `<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div></div>
 <div class="nums" style="margin-top:14px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div>
-<div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
+<div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span title="${b} ${n0(o[b])}건" style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
 <div class="key">${BUCKETS.map((b) => `<span><i style="background:${BCOL[b]}"></i>${b}</span>`).join("")}</div></div></section>
 <div class="grid"><section class="pn"><h3>내가 정할 것</h3>${dec.length ? dec.map(decRow).join("") : `<p class="muted">지금 정할 것이 없어요.</p>`}</section>
 <section class="pn">${chat()}</section></div>`;
@@ -444,28 +457,36 @@ function vMain() {
 function decRow(c) {
   const d = c.decide || {}, done = sent[`${c.card}:${c.v}`], open = openCard === c.card;
   const f = (x) => (d[x] && String(d[x]).trim()) ? link(d[x]) : `<span class="muted">아직 안 채움</span>`;
+  const miss = ["정할것", "지금상황", "총괄추천", "안정하면"].filter((x) => !(d[x] && String(d[x]).trim())).length;
   return `<div class="cd"><button type="button" class="opn" data-open="${E(c.card)}" aria-expanded="${open}"><span class="n">${E(c.card)}</span> ${E(plainW(c.what).slice(0, 100))}</button>
 ${open ? `<dl class="dec"><dt>정할 것</dt><dd>${f("정할것")}</dd><dt>지금 상황</dt><dd>${f("지금상황")}</dd><dt>총괄 추천</dt><dd>${f("총괄추천")}</dd><dt>안 정하면</dt><dd>${f("안정하면")}</dd></dl>
-<div class="row">${["승인", "반려", "나중에"].map((ch) => `<button type="button" data-dec="${E(c.card)}" data-ch="${ch}" ${done ? "disabled" : ""}>${ch}</button>`).join("")}</div>
+${miss ? `<p class="small red">안 채운 칸 ${miss}개 — 정하기 전에 총괄에게 먼저 물어봐도 돼요.</p>` : ""}<div class="row">${["승인", "반려", "나중에"].map((ch) => `<button type="button" data-dec="${E(c.card)}" data-ch="${ch}" ${done ? "disabled" : ""}>${ch}</button>`).join("")}</div>
 ${done ? `<p class="small">${E(done.choice)} ${done.sending ? "보내는 중…" : `보냄(${hm(done.at)}) — 1~2분 안에 카드에 기록돼요.`}</p>` : ""}` : ""}</div>`;
 }
-function hiddenTurn(t) { const last = Math.max(Date.parse(t.at || "") || 0, Date.parse(t.answeredAt || "") || 0); return D.hidden.has(t.id) || (!!D.cleared && last <= D.cleared); }
+// 숨김: 옛 숨김 파일(<번호>.json)·_숨김-/_보임-<번호>-<시각>.json 중 가장 늦은 것이 이김. 다시 보이기는 비우기보다 늦으면 비운 것도 다시 보임(검토 12/21)
+function hiddenTurn(t) {
+  const last = Math.max(Date.parse(t.at || "") || 0, Date.parse(t.answeredAt || "") || 0), mk = D.marks || {};
+  const h = Math.max(D.hidden.has(t.id) ? 0 : -1, (mk.h && mk.h.get(t.id)) ?? -1), s = (mk.s && mk.s.get(t.id)) ?? -1;
+  if (h >= 0 && h > s) return true;
+  return !!D.cleared && last <= D.cleared && !(s > D.cleared);
+}
 function chat() {
   const all = (D.turns || []).filter((t) => t && (t.kind === "말" || t.kind === "알림"));
   const shown = all.filter((t) => showHidden || !hiddenTurn(t));
   const mine = pend.filter((p) => !all.some((t) => t.id === p.id) && !(D.cleared && Date.parse(p.at || "") <= D.cleared));
   const memoBtn = (t) => { const st = memoState[t.id] || {}, done = memoDone(t.id); return `<button type="button" data-memo="${E(t.id)}" ${done || st.sending ? "disabled" : ""}>${done ? "비서에게 넘김" : st.sending ? "넘기는 중…" : "비서에게"}</button>`; };
   const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
-  const item = (t) => { const hid = hiddenTurn(t), btn = hid ? "" : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
+  const item = (t) => { const hid = hiddenTurn(t), btn = hid ? (okHideId(t.id) ? `<button type="button" data-unhide="${E(t.id)}">다시 보이기</button>` : "") : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
     return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div></div>`
     : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a">${link(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}</div>`; };
-  return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">대화 비우기</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
-<p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남아요.</p>
+  return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">${clrArm ? "정말 비울까요? 한 번 더 누르세요" : "대화 비우기"}</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
+<p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남고, 숨긴 것 보기에서 하나씩 다시 보이게 할 수 있어요.</p>
+${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" role="status">말 1개를 숨겼어요. <button type="button" id="undohide">되돌리기</button></p>` : ""}
 <div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${p.attach ? `<div class="att small">📎 ${E(p.attach.name)} · ${kb(p.attach.size)}</div>` : ""}</div>`).join("")}</div>
-<form id="sf" style="margin-top:10px"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><textarea id="msg" maxlength="${MAXLEN}"></textarea>
+<form id="sf" style="margin-top:10px"><div class="row" style="justify-content:space-between"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><span id="cnt" class="small muted" aria-live="polite">0 / ${MAXLEN}</span></div><textarea id="msg" maxlength="${MAXLEN}"></textarea>
 <div class="row" style="margin-top:6px"><input type="file" id="af" class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picked ? `<span class="chip">📎 ${E(picked.name)} · ${kb(picked.size)} <button type="button" id="afx" ${sending ? "disabled" : ""} aria-label="첨부 ${E(picked.name)} 빼기">빼기</button></span>` : ""}</div>
 ${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 하나: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), ${kb(AT.max)}까지. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
-<div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Ctrl+Enter로 보내기</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div></form>`;
+<div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Ctrl(⌘)+Enter로 보내기</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div><p id="sferr" class="small red" role="alert" style="margin:4px 0 0"></p></form>`;
 }
 // 첨부 한 개: 아직 안 열었으면 [열기], 열었으면 [내려받기]·[새 창에서 열기](그림은 미리 보기)
 function attHtml(a, label = "붙인 파일") {
@@ -570,7 +591,7 @@ function hqGroups(all) {
   return { rows, rest: xs.filter((x) => !used.has(x)).length };
 }
 function vHq() {
-  const { rows, rest } = hqGroups(D.all);
+  const { rows, rest } = hqGroups(D.all), turnHq = (D.all.cards || []).filter((c) => c.bucket === "총괄 차례");
   return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고.</p></section>
 <section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
     return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
@@ -578,7 +599,8 @@ function vHq() {
 <div class="row small"><span class="tag${r.step === "결과 보고" ? "" : " b"}">${E(c.status)}</span><span class="muted">갱신 ${E(c.updated || "-")}</span></div>
 <div class="small"><span class="muted">지시 ${hm(r.order.at)} ·</span> <span style="overflow-wrap:anywhere;white-space:pre-wrap">${E(r.order.text)}</span></div>
 <details><summary>관련 대화 ${r.msgs.length}건</summary>${r.msgs.map((m) => `<p><span class="muted">${hm(m.at)}</span> ${E(m.text)}</p>`).join("")}</details></div>`; }).join("") || `<p class="muted">아직 부서에 넘긴 지시가 없어요.</p>`}
-${rest ? `<p class="small muted" style="margin:10px 0 0">지시가 아닌 대화 ${rest}건은 대화 칸에 있어요.</p>` : ""}</section>`;
+${rest ? `<p class="small muted" style="margin:10px 0 0">지시가 아닌 대화 ${rest}건은 여기 넣지 않았어요(최근 대화는 대표실 대화 칸에서 봐요).</p>` : ""}</section>
+<section class="pn"><h3>총괄 차례 ${turnHq.length}건</h3><p class="small muted" style="margin:4px 0 0">총괄이 이어서 할 차례인 카드예요(전체 보기의 '총괄 차례'와 같은 카드).</p>${turnHq.map((c) => cardRow(c)).join("") || `<p class="muted">없음</p>`}</section>`;
 }
 // ---- 2차 방 화면 ----
 const roomOf = (id) => ROOMS.find((r) => r.id === id && r.ready !== false);
@@ -636,8 +658,9 @@ function progBox(g, why) {
   return `<details class="prog"><summary><b>${E(g.prog || "프로그램 모름")}</b>&nbsp;<span class="muted small">카드 ${g.cards.length}장 · 진행·대기 ${act}장</span></summary>${why ? `<p class="small red" style="white-space:normal">미배정 사유: ${E(why)}</p>` : ""}${cs.map((c) => cardRow(c, c.end ? devWho(c) : devWorks(c))).join("")}</details>`;
 }
 function vDev() {
-  const g = devTeams(D.all.cards);
+  const g = devTeams(D.all.cards), dead = (D.all.cards || []).filter((c) => c.lane === "개발" && c.bucket === "진행 중" && c.works && c.works.kind === "없음");
   return `<section class="pn"><h2>개발실</h2><p class="muted" style="margin:4px 0 0">프로그램별로 팀을 나눠요 — 같은 프로그램의 카드는 한 팀에 모여요. 만든 AI와 검증한 AI가 같으면 '완료'로 받지 않아요. 끝난 카드는 품질팀으로 가요.</p></section>
+${dead.length ? `<section class="pn" id="dead" role="alert"><h3 class="red">실제로 안 돎 ${dead.length}건</h3><p class="small muted" style="margin:4px 0 0">진행 중인데 하는 세션·앱 대화·다른 PC가 없는 카드예요. 총괄에게 이유를 물어보세요.</p>${dead.map((c) => cardRow(c, devWorks(c))).join("")}</section>` : ""}
 <div class="teams">${TEAM_NAMES.map((t) => { const gs = g.teams[t];
     return `<section class="pn team"><h3>${t} <span class="muted small">카드 ${nCards(gs)}장</span></h3><p class="small" style="margin:4px 0">팀 검증: Codex</p>
 <div class="depts"><div class="dept">검증 부서</div><div class="dept">Codex 검증 부서</div></div>
@@ -646,7 +669,7 @@ ${gs.length ? gs.map((x) => progBox(x)).join("") : `<p class="muted">아직 배�
 <p class="small muted" style="margin:4px 0 0">담당 팀 기록이 없거나 서로 다른 프로그램은 통째로 여기 둬요(지어내서 나누지 않아요). 팀이 정해지면 그 프로그램 카드가 모두 그 팀으로 옮겨가요.</p>
 ${g.un.map((x) => progBox(x, x.why)).join("") || `<p class="muted">없음</p>`}</section>`;
 }
-const QA_NOTE = "품질팀은 팀 검증과 다른 AI로 검증합니다. 어떤 AI를 쓸지는 아직 정하지 않았어요(AI 배정 방에 미정으로 보여요).";
+const QA_NOTE = "품질팀은 팀 검증과 다른 AI로 검증합니다. 어떤 AI를 쓸지는 아직 정하지 않았어요(정해지면 AI 배정 방에서 확인해요).";
 function vQa() {
   const q = qaWait(D.all.cards);
   return `<section class="pn"><h2>품질팀</h2><p class="notice">${QA_NOTE}</p><p class="small muted" style="margin:6px 0 0">개발실과 따로 있는 조직이에요. 이번 차수에는 검증 AI를 정하지 않았고 검증도 돌리지 않아요.</p></section>
@@ -1100,13 +1123,15 @@ document.querySelector("nav").insertAdjacentHTML("beforeend", ROOMS.filter((r) =
 function render() {
   const want = (location.hash || "#bldg").slice(1), v = VIEWS[want] || roomOf(want) ? want : "bldg";
   for (const a of document.querySelectorAll("nav a")) { if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  const nv = document.querySelector("nav"), cur = nv && nv.querySelector("a[aria-current=page]"); // 핸드폰: 가로로 미는 방 줄에서 지금 방이 보이게
+  if (cur && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = Math.max(0, cur.offsetLeft - nv.offsetLeft - 16);
   beat();
   const box = document.getElementById("v");
   if (!D) { box.innerHTML = `<p class="muted">자료를 읽는 중…</p>`; return; }
   if (composing) { redrawLater = true; return; } // 한글 조합 중에는 입력 칸을 갈아 끼우지 않음 — 조합이 끝나면 그린다
   const back = keep();
   box.innerHTML = VIEWS[v] ? VIEWS[v]() : vShelf(v);
-  back();
+  back(); upCnt();
 }
 // 다시 그려도 대화 목록 스크롤·입력 칸(글·커서·포커스)·페이지 스크롤을 그대로 둔다(카드 74).
 // 맨 아래를 보고 있었거나, 처음 열었거나, 방금 보냈으면 맨 아래로. 위로 올려 읽는 중이면 그 자리.
@@ -1142,15 +1167,27 @@ async function decide(card, choice) {
   } catch (e) { delete sent[k]; note(`보내지 못함 — ${e.message || e}`, true); }
   render();
 }
+const marksNow = () => D.marks || (D.marks = { h: new Map(), s: new Map() });
 async function hide(id) {
-  if (!/^[\p{L}\p{N}_-]{1,80}$/u.test(id)) { note("이 메시지는 숨길 수 없는 번호예요", true); return; }
-  D.hidden.add(id); render();
-  try { if (live) await put(`${P.hide}/${id}.json`, { id, hiddenAt: kst(new Date()) }, `대화 숨김: ${id}`); }
-  catch (e) { D.hidden.delete(id); note(`숨기지 못함 — ${e.message || e}`, true); render(); }
+  if (!okHideId(id)) { note("이 메시지는 숨길 수 없는 번호예요", true); return; }
+  const k = kst(new Date()), mk = marksNow(), again = D.hidden.has(id); // 옛 숨김 파일이 이미 있으면(다시 보이기 뒤) 덮어쓰지 않고 새 파일
+  const prev = mk.h.get(id);
+  if (again) mk.h.set(id, Math.max(Date.now(), (mk.s.get(id) ?? 0) + 1)); else D.hidden.add(id);
+  lastHid = { id, at: Date.now() }; render();
+  try { if (live) await put(again ? `${P.hide}/_숨김-${id}-${stampOf(k)}.json` : `${P.hide}/${id}.json`, { id, hiddenAt: k }, `대화 숨김: ${id}`); }
+  catch (e) { if (again) { if (prev == null) mk.h.delete(id); else mk.h.set(id, prev); } else D.hidden.delete(id); if (lastHid && lastHid.id === id) lastHid = null; note(`숨기지 못함 — ${e.message || e}`, true); render(); }
+}
+async function unhide(id) { // 숨김 파일은 지우지 않는다 — 더 늦은 '다시 보이기' 파일 하나를 쓴다
+  if (!okHideId(id)) return;
+  const k = kst(new Date()), mk = marksNow(), prev = mk.s.get(id);
+  mk.s.set(id, Math.max(Date.now(), (mk.h.get(id) ?? 0) + 1, (D.cleared || 0) + 1)); if (lastHid && lastHid.id === id) lastHid = null; render();
+  try { if (live) await put(`${P.hide}/_보임-${id}-${stampOf(k)}.json`, { id, shownAt: k }, `대화 다시 보이기: ${id}`); }
+  catch (e) { if (prev == null) mk.s.delete(id); else mk.s.set(id, prev); note(`다시 보이게 하지 못함 — ${e.message || e}`, true); render(); }
 }
 async function clearAll() {
-  const k = kst(new Date()), name = `_비움-${k.slice(0, 10).replace(/-/g, "")}-${k.slice(11, 19).replace(/:/g, "")}.json`;
-  const before = D.cleared; D.cleared = Date.parse(k); render();
+  clrArm = 0; lastHid = null;
+  const k = kst(new Date()), name = `_비움-${stampOf(k)}.json`;
+  const before = D.cleared; D.cleared = Math.max(Date.parse(k), Date.now()); render(); // 이 순간까지 모두(같은 초에 누른 다시 보이기도 — 파일 이름은 초 단위)
   try { if (live) await put(`${P.hide}/${name}`, { before: k }, "대화 비우기"); }
   catch (e) { D.cleared = before; note(`비우지 못함 — ${e.message || e}`, true); render(); }
 }
@@ -1158,8 +1195,9 @@ async function send(ev) {
   ev.preventDefault();
   const ta = document.getElementById("msg"), btn = document.getElementById("sfb"), n = document.getElementById("sfn");
   const raw = ta.value, text = mask(raw.trim()).slice(0, MAXLEN);
-  if (!text) { n.textContent = picked ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
-  if (!live) { n.textContent = "예시 자료라 보내지 않아요."; return; }
+  const er = document.getElementById("sferr") || n; if (er !== n) er.textContent = ""; // 오류는 따로 된 줄에(안내 글을 덮지 않음 — 검토 12/21)
+  if (!text) { er.textContent = picked ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
+  if (!live) { er.textContent = "예시 자료라 보내지 않아요."; return; }
   if (sending) return;
   const pk = picked;
   if (pk) { const c = checkFile(pk); if (!c.ok) { n.textContent = c.why; return; } }
@@ -1197,14 +1235,16 @@ document.addEventListener("click", (e) => {
   if (t.dataset.open) { const n = Number(t.dataset.open); openCard = openCard === n ? null : n; render(); }
   else if (t.dataset.dec) { t.disabled = true; decide(Number(t.dataset.dec), t.dataset.ch); }
   else if (t.dataset.hide) { t.disabled = true; hide(t.dataset.hide); }
+  else if (t.dataset.unhide) { t.disabled = true; unhide(t.dataset.unhide); }
+  else if (t.id === "undohide") { if (lastHid) unhide(lastHid.id); }
   else if (t.dataset.memo) { t.disabled = true; toMemo(t.dataset.memo); }
-  else if (t.id === "clr") clearAll();
+  else if (t.id === "clr") { if (clrArm && Date.now() - clrArm < 5000) clearAll(); else { const at = clrArm = Date.now(); render(); setTimeout(() => { if (clrArm === at) { clrArm = 0; render(); } }, 5000); } }
   else if ((t.id === "afb" || t.id === "afx") && sending) return; // 보내는 중에는 첨부를 바꾸지 않음(Codex 1회차 6)
-  else if (t.id === "afb") { const f = document.getElementById("af"); if (f) { f.value = ""; f.click(); } }
+  else if (t.id === "afb") { if (!live) { pickWhy = "예시 자료라 파일을 붙이지 않아요."; render(); return; } const f = document.getElementById("af"); if (f) { f.value = ""; f.click(); } }
   else if (t.id === "afx") { picked = null; pickWhy = ""; render(); }
   else if (t.dataset.att) openAtt(t.dataset.att);
   else if (t.dataset.save) saveAtt(t.dataset.save);
-  else if (t.id === "shh") { showHidden = !showHidden; render(); }
+  else if (t.id === "shh") { showHidden = !showHidden; for (const k in memoState) if (memoState[k]) delete memoState[k].err; render(); }
   else if (t.dataset.file) { if (openKey === t.dataset.file && VW[openKey] && !VW[openKey].busy) { openKey = null; render(); } else openFile(t.dataset.file); }
   else if (t.dataset.res) { const k = "res:" + t.dataset.res; if (openKey === k && VW[k] && !VW[k].busy) { openKey = null; render(); } else openRes(t.dataset.res); }
   else if (t.dataset.vclose) { openKey = null; render(); }
@@ -1214,6 +1254,8 @@ document.addEventListener("click", (e) => {
   else if (t.id === "pssync") psSync();
 });
 document.addEventListener("submit", (e) => { if (e.target.id === "sf") send(e); });
+function upCnt() { const ta = document.getElementById("msg"), c = document.getElementById("cnt"); if (ta && c) c.textContent = `${ta.value.length} / ${MAXLEN}`; }
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "msg") upCnt(); });
 // 카드 75: 파일 고르기 — 받지 않는 종류·한도 넘음은 고를 때 바로 알리고 붙이지 않는다
 document.addEventListener("change", (e) => {
   if (!e.target || e.target.id !== "af" || sending) return;
