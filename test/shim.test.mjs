@@ -79,19 +79,26 @@ test("1MB가 넘는 파일: 내용이 비어 오면 같은 파일을 blob으로 
   assert.equal(text(await m.callTool("s", "get_file_contents", { ...W, path: "big", ref: "master" })), "큰 파일");
 });
 
-test("쓰기(있는 파일): 지금 sha를 받아 함께 보내고, 한글 내용을 UTF-8로 올린다", async () => {
-  const f = fake([
-    ["GET", /contents\/d\/a\.json\?ref=master/, () => res(200, { type: "file", sha: "OLD", encoding: "base64", content: "" })],
-    ["PUT", /contents\/d\/a\.json$/, () => res(200, { content: { sha: "NEW" } })],
-  ]);
+test("쓰기(있는 파일·sha 없음): 실제 커넥터처럼 덮어쓰지 않고 거절로 알린다(현황판은 거절을 보고 판단)", async () => {
+  const f = fake([["PUT", /contents\/d\/a\.json$/, (u, o) => (JSON.parse(o.body).sha ? res(200, {}) : res(422, { message: "Invalid request. \"sha\" wasn't supplied." }))]]);
   const m = await load("T", f).claude.use("mcp");
   const r = await m.callTool("s", "create_or_update_file", { ...W, path: "d/a.json", branch: "master", content: '{"말":"안녕"}\n', message: "m" });
-  assert.equal(r.isError, undefined);
+  assert.equal(r.isError, true);
+  assert.match(text(r), /422/);
+  assert.equal(f.calls.filter((c) => c.method === "GET").length, 0, "몰래 sha를 받아 덮어쓰지 않음");
   const put = f.calls.find((c) => c.method === "PUT").body;
-  assert.equal(put.sha, "OLD");
+  assert.equal("sha" in put, false);
   assert.equal(put.branch, "master");
   assert.equal(put.message, "m");
   assert.equal(Buffer.from(put.content, "base64").toString("utf8"), '{"말":"안녕"}\n');
+});
+
+test("쓰기(sha를 준 경우): 그 sha로 고친다", async () => {
+  const f = fake([["PUT", /contents\/d\/a\.json$/, () => res(200, { content: { sha: "NEW" } })]]);
+  const m = await load("T", f).claude.use("mcp");
+  const r = await m.callTool("s", "create_or_update_file", { ...W, path: "d/a.json", branch: "master", content: "{}", message: "m", sha: "OLD" });
+  assert.equal(r.isError, undefined);
+  assert.equal(f.calls.find((c) => c.method === "PUT").body.sha, "OLD");
 });
 
 test("쓰기(새 파일): sha 없이 만든다", async () => {

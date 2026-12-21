@@ -43,12 +43,9 @@
           return ok(r.t);
         }
         if (tool === "create_or_update_file") {
-          const base = `${R(a)}/contents/${P(a.path)}`;
-          const g = await gh("GET", `${base}?ref=${encodeURIComponent(a.branch || "")}`);
-          let sha;
-          if (g.ok && g.j && !Array.isArray(g.j)) sha = g.j.sha;
-          else if (g.status !== 404) return bad(g.status, why(g));
-          const r = await gh("PUT", base, { message: a.message || "현황판(핸드폰)에서 고침", content: enc(a.content || ""), branch: a.branch, ...(sha ? { sha } : {}) });
+          // 커넥터와 같게: sha를 주지 않으면 있는 파일은 GitHub가 거절(422)한다 — 몰래 sha를 받아 덮어쓰지 않는다
+          // (현황판은 "한 번만 쓰는 파일"을 이 거절로 지킨다)
+          const r = await gh("PUT", `${R(a)}/contents/${P(a.path)}`, { message: a.message || "현황판(핸드폰)에서 고침", content: enc(a.content || ""), branch: a.branch, ...(a.sha ? { sha: a.sha } : {}) });
           return r.ok ? ok(r.t) : bad(r.status, why(r));
         }
         if (tool === "list_commits") {
