@@ -76,6 +76,8 @@ a.rm:hover{border-color:var(--blue)}
 .num{background:var(--pn);border:2px solid var(--ln);border-radius:12px;padding:10px 12px}
 .num b{display:block;font-family:"Do Hyeon",sans-serif;font-size:34px;font-weight:400;line-height:1}
 .num.hot{border-color:var(--red)}.num.hot b{color:var(--red)}
+button.num{text-align:left;height:auto;min-height:44px;font-size:15px}button.num[aria-expanded=true]{border-color:var(--ink);box-shadow:inset 0 -4px 0 var(--ink)}
+.look{background:var(--bg);border-left:4px solid var(--red);border-radius:6px;padding:6px 10px}.look p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;max-height:160px;overflow:auto}
 .bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--ln)}
 .bar span{display:block;height:100%}
 .lane{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:10px;align-items:center;margin:6px 0}
@@ -98,6 +100,11 @@ details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;max-height:
 .m{border-radius:12px;padding:10px 12px;border:1px solid var(--ln);background:var(--bg)}
 .m .u{font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap}
 .m .a{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.m .a.md{white-space:normal}.md p{margin:6px 0}.md .mdh{font-weight:700;margin:10px 0 4px}.md ul,.md ol{margin:4px 0;padding-left:1.4em}.md li{margin:2px 0}
+.md code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:var(--bg);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+.md .tw{overflow-x:auto;margin:6px 0}.md table{border-collapse:collapse;width:100%;font-size:14px}.md th,.md td{border:1px solid var(--ln);padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.md th{background:var(--bg)}
+.md .tail{font-size:13px;color:var(--mu);margin:8px 0 0;border-top:1px dashed var(--ln);padding-top:6px}
+.rej{margin-top:8px;border-left:4px solid var(--red);background:var(--bg);border-radius:6px;padding:6px 10px;font-size:14px}
 .m.al{border-color:var(--red)}
 .m.hid{opacity:.5}
 .att{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -170,10 +177,57 @@ const okAttPath = (p) => /^첨부\/(?:\d{4}-\d{2}|기타)\/[0-9A-Za-z_-]+\/(?:�
 const partPath = (p, i) => String(p).replace(/[^/]+$/, "") + `조각/${i}.json`;
 function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 async function sha256hex(u8) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", u8)); return Array.from(h, (b) => b.toString(16).padStart(2, "0")).join(""); }
-const SENSITIVE = [/sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{20,}/g, /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g, /AKIA[0-9A-Z]{16}/g, /\b\d{6}-?[1-4]\d{6}\b/g, /(?:\b0|\+82[-. ]?)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b/g, /\b0(?:2|[3-6][1-5])[-. ]?\d{3,4}[-. ]?\d{4}\b/g, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g];
+const SENSITIVE = [/sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{20,}/g, /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g, /AKIA[0-9A-Z]{16}/g, /AIza[0-9A-Za-z_-]{35}/g, /\b\d{6}-?[1-4]\d{6}\b/g, /(?:\b0|\+82[-. ]?)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b/g, /\b0(?:2|[3-6][1-5])[-. ]?\d{3,4}[-. ]?\d{4}\b/g, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g];
 const mask = (t) => SENSITIVE.reduce((s, re) => s.replace(re, "[가림]"), String(t));
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const okUrl = (u) => { try { const x = new URL(u.replace(/&amp;/g, "&")); return x.protocol === "https:" && !!x.hostname; } catch (e) { return false; } };
+// 수정 목록 7번: 총괄 답의 마크다운(표·목록·제목·코드·문단)을 보기 좋게. 글은 E()로 먼저 가린 뒤 모양만 붙인다(link 안에서 E)
+const inl = (s) => link(s).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+const TAIL_RE = /^(\((지시문|파일) .+\)|확인\s*[:：].*)$/;
+function mdHtml(src) {
+  const ls = String(src ?? "").replace(/\r\n/g, "\n").split("\n"), out = [], tail = [];
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
+  let para = [];
+  const flush = () => { if (para.length) out.push(`<p>${para.map(inl).join("<br>")}</p>`); para = []; };
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i], s = l.trim();
+    if (!s) { flush(); continue; }
+    if (TAIL_RE.test(s)) { flush(); tail.push(s); continue; }
+    if (s.startsWith("|") && i + 1 < ls.length && isSep(ls[i + 1])) {
+      flush(); const head = cells(s), rows = []; i += 2;
+      while (i < ls.length && ls[i].trim().startsWith("|")) { rows.push(cells(ls[i])); i++; }
+      i--;
+      out.push(`<div class="tw"><table><thead><tr>${head.map((c) => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, j) => `<td>${inl(r[j] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    const h = s.match(/^#{1,4}\s+(.+)$/);
+    if (h) { flush(); out.push(`<div class="mdh">${inl(h[1])}</div>`); continue; }
+    const ul = /^[-*•]\s+/, ol = /^\d+[.)]\s+/;
+    if (ul.test(s) || ol.test(s)) {
+      flush(); const tag = ul.test(s) ? "ul" : "ol", re = tag === "ul" ? ul : ol, items = [];
+      while (i < ls.length && re.test(ls[i].trim())) { items.push(ls[i].trim().replace(re, "")); i++; }
+      i--;
+      out.push(`<${tag}>${items.map((x) => `<li>${inl(x)}</li>`).join("")}</${tag}>`);
+      continue;
+    }
+    para.push(s);
+  }
+  flush();
+  if (tail.length) out.push(`<div class="tail">${tail.map(inl).join("<br>")}</div>`);
+  return out.join("");
+}
+// 수정 목록 8번: 이 지시로 보낸 카드 요청 중 관리 프로그램이 거부한 것(번호로 찾음) → 지시 아래 빨간 줄 + 다시 말하기 단추
+function rejOfTurn(t) {
+  const ids = new Set((Array.isArray(t.reqs) ? t.reqs : []).map((q) => q && q.id).filter(Boolean));
+  if (!ids.size) return [];
+  return ((D.raw || D.all).거부 || []).filter((r) => r && ids.has(r.id));
+}
+function rejHtml(t) {
+  const rs = rejOfTurn(t);
+  if (!rs.length) return "";
+  return `<div class="rej" role="alert"><b>지시 멈춤</b> — 관리 프로그램이 받지 않은 요청 ${rs.length}건${rs.map((r) => `<div>카드 ${E(r.card ?? "?")}: ${E(r.why || "이유 없음")}</div>`).join("")}<div class="row" style="margin-top:6px"><button type="button" data-retell="${E(t.id)}">총괄에게 다시 말하기</button></div></div>`;
+}
 const link = (s) => E(s).replace(/https:\/\/[^\s<>"'|)]+/g, (u) => okUrl(u) ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>` : u).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const kst = (d) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 19) + "+09:00";
 const hm = (iso) => { const t = Date.parse(iso || ""); if (!Number.isFinite(t)) return "-"; const k = new Date(t + 9 * 3600000).toISOString(); return k.slice(5, 10).replace("-", "/") + " " + k.slice(11, 16); };
@@ -181,6 +235,8 @@ const rid = (from) => { const k = kst(new Date()); return k.slice(0, 10).replace
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 let D = null, live = false, showHidden = false, openCard = null, busy = false, sending = false;
+let showCut = false, cutArm = 0; // 화면 비우기: 숨긴 카드 보기, 한 번 더 눌러야 비움
+let openBk = null; const drafts = {}; // 대표실: 펼친 숫자 칸, 카드별로 적던 글(다시 그려도 남게)
 let clrArm = 0, lastHid = null; // 검토 12/21: 비우기는 한 번 더 눌러야 · 방금 숨긴 말 되돌리기({ id, at } — 15초 동안만 보임)
 let picked = null, pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
 const sent = store.get("ieumV2Sent") || {};
@@ -270,8 +326,51 @@ async function load() {
   const pcs = (await Promise.all(pcNames.map((n) => getJson(m, `${P.inbox}/${n}`, "pc")))).filter(Boolean);
   const hl = await names(m, P.hide);
   const memos = await loadMemos(m);
+  const brief = await getJson(m, BRIEF, "snapHash"); // 수정 목록 6번: 비서실 Gemini 브리핑(읽기 전용)
+  const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
+  const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl) };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, brief };
+}
+// ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
+// 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
+// 그 뒤 새로 생기거나 바뀐(회차가 오른) 카드만 보인다. 카드 파일·작업대장·상태는 건드리지 않는다.
+const CUT_RE = /^_카드비움-\d{8}-\d{6}\.json$/;
+const BRIEF = "전달메모/비서/브리핑.json";
+// 수정 목록 6번: 비서실 브리핑 칸 — Gemini가 관리 프로그램 요약만 읽고 쓴 세 칸(막힌 것·정할 것·오늘 바뀐 것). 화면은 보여 주기만
+function briefBox() {
+  const b = D.brief;
+  if (!b) return `<section class="pn"><h3>비서 브리핑 <span class="muted small">Gemini</span></h3><p class="muted">아직 브리핑이 없어요(대화 감시가 카드 요약이 바뀌면 만들어요).</p></section>`;
+  const head = `<h3>비서 브리핑 <span class="muted small">${E(b.model || "Gemini")} · ${hm(b.at)} · 요약 ${hm(b.snapAt)} 기준</span></h3><p class="small muted" style="margin:4px 0 0">${E(b.읽기전용 || "읽기 전용")}</p>`;
+  if (!b.ok) return `<section class="pn">${head}<p class="small red" role="alert">만들지 못함 — ${E(b.why || "확인 안 됨")}</p></section>`;
+  const col = (t) => `<div><b>${E(t)}</b><ul style="margin:4px 0 0;padding-left:1.2em">${(Array.isArray(b[t]) ? b[t] : ["확인 안 됨"]).map((x) => `<li>${link(x)}</li>`).join("")}</ul></div>`;
+  return `<section class="pn">${head}<div class="grid" style="margin-top:8px">${["지금 막힌 것", "내가 정할 것", "오늘 바뀐 것"].map(col).join("")}</div></section>`;
+}
+function cutOf(j) {
+  if (!j || typeof j !== "object" || !j.cards || typeof j.cards !== "object" || Array.isArray(j.cards) || !Number.isFinite(Date.parse(j.at || ""))) return null;
+  const cards = {}; for (const [k, v] of Object.entries(j.cards)) if (/^\d{1,6}$/.test(k) && Number.isInteger(v) && v > 0) cards[k] = v;
+  return { at: j.at, cards };
+}
+function cutView(a, cut) {
+  if (!cut) return a;
+  const gone = (c) => Object.prototype.hasOwnProperty.call(cut.cards, String(c.card)) && (Number(c.v) || 1) <= cut.cards[String(c.card)];
+  const cards = (a.cards || []).filter((c) => !gone(c)), keep = new Set(cards.map((c) => c.card)), t = Date.parse(cut.at);
+  const lanes = {}; for (const c of cards) { const l = lanes[c.lane] || (lanes[c.lane] = Object.fromEntries(BUCKETS.map((b) => [b, 0]))); if (c.bucket in l) l[c.bucket]++; }
+  const only = (xs) => (xs || []).filter((n) => keep.has(n)), after = (xs) => (xs || []).filter((r) => !(Date.parse((r && r.at) || "") <= t));
+  const s = a.비서실 || {};
+  return { ...a, cards, total: cards.length, lanes, 정할것: only(a.정할것), 비서실: { ...s, 오늘: only(s.오늘), 지남: only(s.지남), 성화답: only(s.성화답), 못읽음: only(s.못읽음) }, 총괄: after(a.총괄), 거부: after(a.거부), 충돌: after(a.충돌), 직접고침: after(a.직접고침) };
+}
+function cutBanner() {
+  if (!D.cut) return "";
+  const n = (D.raw.cards || []).length - (cutView(D.raw, D.cut).cards || []).length;
+  return `<section class="pn cutb"><div class="row" style="justify-content:space-between"><span class="small">${hm(D.cut.at)}에 화면을 비웠어요 — 그 뒤 새로 생기거나 바뀐 카드만 보여요. 실제 카드·작업은 그대로예요.</span><button type="button" id="cuts" aria-pressed="${showCut}">${showCut ? "숨긴 카드 다시 감추기" : `숨긴 카드 보기 (${n}장)`}</button></div></section>`;
+}
+async function cutCards() {
+  const raw = D.raw || D.all, k = kst(new Date()), cards = {};
+  for (const c of raw.cards || []) cards[c.card] = Number(c.v) || 1;
+  const prev = D.cut; D.cut = { at: k, cards }; showCut = false; cutArm = 0; openBk = null; render();
+  try { if (live) await put(`${P.hide}/_카드비움-${stampOf(k)}.json`, { at: k, cards }, "현황판 화면 비우기"); else note("예시 자료라 이 화면에서만 비웠어요"); }
+  catch (e) { D.cut = prev; note(`화면을 비우지 못함 — ${e.message || e}`, true); render(); }
 }
 async function refresh() {
   if (busy) return; busy = true;
@@ -281,6 +380,7 @@ async function refresh() {
   if (r && !r.error) {
     for (const id of (D && live ? D.hidden : [])) r.hidden.add(id); // 방금 숨긴 것이 아직 안 올라왔어도 유지
     if (D && live && D.cleared && (!r.cleared || r.cleared < D.cleared)) r.cleared = D.cleared;
+    if (D && live && D.cut && (!r.cut || Date.parse(r.cut.at) < Date.parse(D.cut.at))) r.cut = D.cut; // 방금 비운 것이 아직 안 올라왔어도 유지
     if (D && live && D.marks) for (const k of ["h", "s"]) for (const [id, t] of D.marks[k]) if (t > (r.marks[k].get(id) ?? -1)) r.marks[k].set(id, t); // 방금 누른 숨김·다시 보이기 유지
     const first = !live; D = r; live = true; note(`실제 자료 · ${hm(kst(new Date()))}에 읽음`);
     if (first) setTimeout(enterRoom, 0); // 방 주소로 바로 열었으면 첫 자료를 읽은 뒤 그 방 수정일을 읽음
@@ -447,12 +547,34 @@ const DESK = `<svg class="desk" viewBox="0 0 140 92" role="img" aria-label="대�
 function vMain() {
   const a = D.all, cnt = counts(), dec = (a.정할것 || []).map(cardOf).filter(Boolean);
   const lanes = Object.entries(a.lanes || {});
-  return `<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div></div>
-<div class="nums" style="margin-top:14px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div>
+  return `<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div><button type="button" id="cutb">${cutArm && Date.now() - cutArm < 8000 ? `한 번 더 누르면 지금 카드 ${(D.raw.cards || []).length}장을 화면에서 숨겨요` : "화면 비우기"}</button></div>
+<div class="nums" style="margin-top:14px">${BUCKETS.map((b) => `<button type="button" class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}" data-bk="${E(b)}" aria-expanded="${openBk === b}" aria-controls="bkl"><b>${cnt[b]}</b>${b}</button>`).join("")}</div>
+${openBk ? bkList(openBk) : `<p class="small muted" style="margin:6px 0 0">숫자 칸을 누르면 그 카드들이 아래에 나와요.</p>`}
 <div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span title="${b} ${n0(o[b])}건" style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
 <div class="key">${BUCKETS.map((b) => `<span><i style="background:${BCOL[b]}"></i>${b}</span>`).join("")}</div></div></section>
 <div class="grid"><section class="pn"><h3>내가 정할 것</h3>${dec.length ? dec.map(decRow).join("") : `<p class="muted">지금 정할 것이 없어요.</p>`}</section>
 <section class="pn">${chat()}</section></div>`;
+}
+// 대표실 숫자 칸을 누르면 그 칸의 카드 목록(12/21). '내가 볼 것'은 카드마다 바로 누르는 단추
+function bkList(bk) {
+  const cs = ((D.all.cards) || []).filter((c) => c.bucket === bk);
+  const ord = (c) => (c.end === "성화 확인 필요" ? 0 : /^성화 답 필요/.test(plainW(c.status)) ? 1 : 2);
+  cs.sort((a, b) => (bk === "내가 볼 것" ? ord(a) - ord(b) : 0) || a.card - b.card);
+  const help = `<p class="small muted" style="margin:4px 0 0">${bk === "내가 볼 것" ? "확인할 카드: '확인할 것'을 보고 <b>확인 끝</b>(완료로) 또는 <b>고칠 것 있음</b>(적은 말이 남은 항목이 되어 총괄에게 감). 답할 카드: 한 줄 답과 함께 <b>승인·반려</b>(총괄 차례로 넘어감). " : ""}그 밖의 카드: <b>끝내기</b>(멈춤으로 닫음) · <b>보류</b>(홀딩) · <b>다시 진행</b>(대기로) · <b>총괄에게 맡기기</b>(메모와 함께 총괄 대화로 보냄).</p>`;
+  return `<section id="bkl" class="pn" style="margin-top:12px"><h3>${E(bk)} <span class="muted small">${cs.length}장</span></h3>${help}${cs.map((c) => actRow(c)).join("") || `<p class="muted">카드 없음</p>`}</section>`;
+}
+function rejOf(st) { if (!st || !st.id) return null; const r = [...(D.all.거부 || []), ...((cardOf(st.card) || {}).rejects || [])].find((x) => x && x.id === st.id); return r ? r.why : null; }
+function actRow(c) {
+  const k = `${c.card}:${c.v}`, done = sent[k], confirm = c.end === "성화 확인 필요", ask = /^성화 답 필요/.test(plainW(c.status));
+  const d = c.decide || {}, dk = ["정할것", "지금상황", "총괄추천", "안정하면"].filter((x) => d[x] && String(d[x]).trim());
+  const look = dk.length ? `<dl class="dec">${dk.map((x) => `<dt>${E(x)}</dt><dd>${link(d[x])}</dd>`).join("")}</dl>` : c.last ? `<div class="look"><span class="small muted">${confirm ? "확인할 것" : "최근 기록"}</span><p>${link(c.last)}</p></div>` : "";
+  const dis = done && !done.err ? "disabled" : "", why = rejOf(done);
+  const box = `<label class="small muted" for="fx-${E(c.card)}">${confirm ? "고칠 것(‘고칠 것 있음’에 필요)" : ask ? "한 줄 답(선택)" : "한 줄 메모(선택)"}</label><textarea class="fxt" id="fx-${E(c.card)}" data-fx="${E(c.card)}" maxlength="500" style="min-height:52px" ${dis}>${E(drafts[c.card] || "")}</textarea>`;
+  const btns = confirm ? `<button type="button" data-ok="${E(c.card)}" ${dis}>확인 끝 — 완료로</button><button type="button" data-fix="${E(c.card)}" ${dis}>고칠 것 있음</button>`
+    : ask ? ["승인", "반려", "나중에"].map((ch) => `<button type="button" data-dec="${E(c.card)}" data-ch="${ch}" ${dis}>${ch}</button>`).join("")
+    : Object.entries(ACTS).filter(([kk]) => !(kk === "hold" && c.bucket === "홀딩") && !(kk === "end" && c.end)).map(([kk, a]) => `<button type="button" data-act="${kk}" data-card="${E(c.card)}" ${dis}>${a.label}</button>`).join(""); // 수정 목록 4번: 모든 카드에 판정 단추
+  const state = done ? (why ? `<p class="small red" role="alert">관리 프로그램이 받지 않음 — ${E(why)}</p>` : done.err ? `<p class="small red" role="alert">${E(done.err)}</p>` : `<p class="small">${E(done.choice)} ${done.sending ? "보내는 중…" : `보냄(${hm(done.at)}) — 1~2분 안에 카드에 반영돼요.`}</p>`) : "";
+  return cardRow(c, `${look}${btns ? `${box}<div class="row">${btns}</div>` : ""}${state}`);
 }
 function decRow(c) {
   const d = c.decide || {}, done = sent[`${c.card}:${c.v}`], open = openCard === c.card;
@@ -478,7 +600,7 @@ function chat() {
   const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
   const item = (t) => { const hid = hiddenTurn(t), btn = hid ? (okHideId(t.id) ? `<button type="button" data-unhide="${E(t.id)}">다시 보이기</button>` : "") : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
     return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div></div>`
-    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a">${link(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}</div>`; };
+    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
   return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">${clrArm ? "정말 비울까요? 한 번 더 누르세요" : "대화 비우기"}</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
 <p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남고, 숨긴 것 보기에서 하나씩 다시 보이게 할 수 있어요.</p>
 ${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" role="status">말 1개를 숨겼어요. <button type="button" id="undohide">되돌리기</button></p>` : ""}
@@ -546,7 +668,8 @@ function vSec() {
   const tasks = s.예약 || [];
   const col = (st) => st === "정상" || st === "실행 중" ? "var(--grn)" : st === "사용 안 함" ? "var(--red)" : "var(--mu)";
   const dw = (D.pcs || []).map((p) => `${E(p.pc)}: 접속 ${hm(p.lastSeen)}${p.devWatchAt ? ` · 개발 감시 ${hm(p.devWatchAt)}` : ""}${p.boardAt ? ` · 관리 ${hm(p.boardAt)}` : ""}`);
-  return `<section><h2>비서실</h2><p class="muted" style="margin:4px 0 0">오늘 안에 정할 것과 예약 업무를 챙겨요. AI를 부르지 않고 카드와 PC 기록만 읽어요.</p></section>
+  return `<section><h2>비서실</h2><p class="muted" style="margin:4px 0 0">오늘 안에 정할 것과 예약 업무를 챙겨요. 아래 목록은 카드와 PC 기록으로 프로그램이 고르고, 맨 위 브리핑은 Gemini가 그 요약만 읽고 써요(카드를 바꾸지 않음).</p></section>
+${briefBox()}
 <div class="grid">${box("오늘 기한", s.오늘, "오늘 기한인 카드 없음")}${box("기한 지남", s.지남, "기한 지난 카드 없음")}${box("성화 답 필요", s.성화답, "답할 카드 없음")}${box("기한을 못 읽음", s.못읽음, "없음")}</div>
 ${memoBox()}
 <section class="pn"><h3>예약 업무</h3>${tasks.length ? tasks.map((t) => `<div class="cd"><div class="h"><span class="n" style="font-size:18px">${E(t.name)}</span><span class="tag" style="background:${col(t.state)};color:#fff;border-color:transparent">${E(t.state)}</span></div></div>`).join("") : `<p class="muted">예약 업무 상태가 아직 안 올라왔어요.</p>`}
@@ -574,13 +697,15 @@ function hqWhen(c, ref) { // 카드 갱신 "MM/DD HH:MM"(해 없음) → 시각.
   if (t - r.getTime() > 2 * 864e5) t = new Date(r.getFullYear() - 1, +m[1] - 1, +m[2], +(m[3] || 0), +(m[4] || 0)).getTime();
   return t;
 }
+// 수정 목록 8번: 지시를 받았지만 멈춘 카드 — 대기이거나 관리 프로그램이 이 카드 요청을 거부함(홀딩·성화 답 필요는 성화 차례라 넣지 않음)
+const hqStuck = (c, all) => plainW(c && c.status).trim().startsWith("대기") || ((all && all.거부) || []).some((r) => r && r.card === c.card);
 function hqGroups(all) {
   const ref = Date.parse((all && all.at) || "");
   const by = new Map(), used = new Set(), xs = (all && all.총괄) || [];
   const t = (x) => Date.parse((x && x.at) || "") || 0;
   for (const x of [...xs].sort((a, b) => t(a) - t(b))) {
     for (const n of [...new Set((x && x.cards) || [])]) {
-      const c = cardOf(n), step = c ? hqStep(c) : null;
+      const c = cardOf(n), step = c ? hqStep(c) || (hqStuck(c, all) ? "받음" : null) : null; // 수정 목록 8번: 받았지만 대기·거부로 멈춘 지시는 '받음'
       if (!step) continue;
       if (!by.has(n)) by.set(n, { card: c, step, msgs: [] });
       by.get(n).msgs.push(x); used.add(x);
@@ -590,13 +715,19 @@ function hqGroups(all) {
     .sort((a, b) => b.when - a.when || b.card.card - a.card.card);
   return { rows, rest: xs.filter((x) => !used.has(x)).length };
 }
+// 수정 목록 8번: 이 카드에 걸린 지시들의 멈춤(관리 프로그램 거부 + 프로그램의 '지시 멈춤' 알림)
+function hqStops(r) { // 관리 프로그램 요약(D.all.거부)만 읽음 — 이 카드의 첫 지시 뒤에 거부된 요청
+  const from = Math.min(...r.msgs.map((m) => Date.parse((m && m.at) || "") || 0));
+  const lines = (D.all.거부 || []).filter((x) => x && x.card === r.card.card && (Date.parse(x.at || "") || 0) >= from).map((x) => `관리 프로그램이 받지 않음: ${x.why || "이유 없음"}`);
+  return lines.length ? `<div class="rej" role="alert"><b>멈춤</b>${[...new Set(lines)].map((l) => `<div>${E(l)}</div>`).join("")}</div>` : "";
+}
 function vHq() {
   const { rows, rest } = hqGroups(D.all), turnHq = (D.all.cards || []).filter((c) => c.bucket === "총괄 차례");
-  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고.</p></section>
+  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>
 <section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
     return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
 <div class="steps">${STEPS.map((s, j) => `<span class="${j === i ? "on" : j < i ? "done" : ""}">${s}</span>`).join("")}</div>
-<div class="row small"><span class="tag${r.step === "결과 보고" ? "" : " b"}">${E(c.status)}</span><span class="muted">갱신 ${E(c.updated || "-")}</span></div>
+<div class="row small"><span class="tag${r.step === "결과 보고" ? "" : " b"}">${E(c.status)}</span><span class="muted">갱신 ${E(c.updated || "-")}</span></div>${hqStops(r)}
 <div class="small"><span class="muted">지시 ${hm(r.order.at)} ·</span> <span style="overflow-wrap:anywhere;white-space:pre-wrap">${E(r.order.text)}</span></div>
 <details><summary>관련 대화 ${r.msgs.length}건</summary>${r.msgs.map((m) => `<p><span class="muted">${hm(m.at)}</span> ${E(m.text)}</p>`).join("")}</details></div>`; }).join("") || `<p class="muted">아직 부서에 넘긴 지시가 없어요.</p>`}
 ${rest ? `<p class="small muted" style="margin:10px 0 0">지시가 아닌 대화 ${rest}건은 여기 넣지 않았어요(최근 대화는 대표실 대화 칸에서 봐요).</p>` : ""}</section>
@@ -1130,7 +1261,9 @@ function render() {
   if (!D) { box.innerHTML = `<p class="muted">자료를 읽는 중…</p>`; return; }
   if (composing) { redrawLater = true; return; } // 한글 조합 중에는 입력 칸을 갈아 끼우지 않음 — 조합이 끝나면 그린다
   const back = keep();
-  box.innerHTML = VIEWS[v] ? VIEWS[v]() : vShelf(v);
+  if (!D.raw) D.raw = D.all; // 새로 읽은 자료(원본) — 화면 비우기는 보이는 것만 거름
+  D.all = showCut ? D.raw : cutView(D.raw, D.cut);
+  box.innerHTML = cutBanner() + (VIEWS[v] ? VIEWS[v]() : vShelf(v));
   back(); upCnt();
 }
 // 다시 그려도 대화 목록 스크롤·입력 칸(글·커서·포커스)·페이지 스크롤을 그대로 둔다(카드 74).
@@ -1158,12 +1291,50 @@ function keep() {
 async function decide(card, choice) {
   const c = cardOf(card); if (!c) return;
   const k = `${c.card}:${c.v}`; if (sent[k]) return; // 같은 결정 회차는 한 번만(관리 프로그램도 같은 round 두 번째부터 무시)
-  sent[k] = { choice, at: kst(new Date()), sending: true }; render();
   const id = rid("main"), path = `${P.req}/${id.slice(0, 4)}-${id.slice(4, 6)}/${id}.json`;
+  const nt = choice === "나중에" ? "" : mask(String(drafts[c.card] || "").trim()).slice(0, 500);
+  sent[k] = { choice, at: kst(new Date()), sending: true, id, card: c.card }; render();
   try {
     if (!live) throw new Error("예시 자료라 보내지 않음");
-    await put(path, { id, from: "대표실", kind: "결정", card: c.card, choice, round: c.v, state: "대기", at: kst(new Date()) }, `대표실 결정: 카드 ${c.card} ${choice}`);
+    await put(path, { id, from: "대표실", kind: "결정", card: c.card, choice, round: c.v, ...(nt ? { note: nt } : {}), state: "대기", at: kst(new Date()) }, `대표실 결정: 카드 ${c.card} ${choice}`);
     delete sent[k].sending; store.set("ieumV2Sent", sent);
+  } catch (e) { delete sent[k]; note(`보내지 못함 — ${e.message || e}`, true); }
+  render();
+}
+// 대표실 '확인 끝'(완료로)과 '고칠 것 있음'(부분 완료 + 남은 항목) — 관리 프로그램이 받는 '바꿈' 요청 하나
+// 수정 목록 4번: 확인·답 카드가 아닌 카드의 판정 — 관리 프로그램 요청(바꿈)으로 보냄. '총괄에게 맡기기'는 총괄 대화 한마디로 보냄
+const ACTS = {
+  end: { label: "끝내기", body: (t) => ({ status: "멈춤", note: `대표실: 성화가 끝냄 — 이유: ${t || "성화 판단"}` }) },
+  hold: { label: "보류", body: (t) => ({ status: "홀딩", note: `대표실: 성화가 보류${t ? " — " + t : ""}` }) },
+  again: { label: "다시 진행", body: (t) => ({ status: "대기", note: `대표실: 다시 진행${t ? " — " + t : ""}` }) },
+  chief: { label: "총괄에게 맡기기", talk: true },
+};
+async function talkCard(c, text) {
+  const k = `${c.card}:${c.v}`, at = kst(new Date()), id = rid("");
+  const say = `카드 ${c.card}(${plainW(c.what).slice(0, 60)})를 대표실에서 맡김${text ? ": " + text : " — 알아서 다음 단계를 정해 줘"}`.slice(0, MAXLEN);
+  sent[k] = { choice: "총괄에게 맡기기", at, sending: true, card: c.card }; render();
+  try {
+    if (!live) throw new Error("예시 자료라 보내지 않음");
+    await putOnce(`${P.talk}/${id}.json`, { id, text: say, sentAt: at, by: "성화(대표실 단추)" }, `총괄 대화: ${id}`, G, "id");
+    pend.push({ id, text: say, at }); store.set("ieumV2Pend", pend.slice(-20));
+    delete sent[k].sending; delete drafts[c.card]; store.set("ieumV2Sent", sent);
+  } catch (e) { delete sent[k]; note(`보내지 못함 — ${e.message || e}`, true); }
+  render();
+}
+async function act(card, kind) {
+  const c = cardOf(card); if (!c) return;
+  const k = `${c.card}:${c.v}`; if (sent[k] && !sent[k].err) return;
+  const fix = kind === "fix", text = mask(String(drafts[c.card] || "").trim()).slice(0, 500), A = ACTS[kind];
+  if (A && A.talk) { talkCard(c, text); return; }
+  if (fix && !text) { sent[k] = { choice: "고칠 것 있음", err: "무엇을 고칠지 위 칸에 적어 주세요.", card: c.card }; render(); return; }
+  const id = rid("main"), path = `${P.req}/${id.slice(0, 4)}-${id.slice(4, 6)}/${id}.json`;
+  const ver = "성화(대표실 확인)" + (c.verifier ? " · " + String(c.verifier).slice(0, 20) : "");
+  const body = A ? A.body(text) : fix ? { status: "부분 완료", note: `대표실 확인 — 남은 항목: ${text}` } : { status: "완료", note: "대표실: 성화 확인 끝", fields: { verifier: ver } };
+  sent[k] = { choice: A ? A.label : fix ? "고칠 것 있음" : "확인 끝", at: kst(new Date()), sending: true, id, card: c.card }; render();
+  try {
+    if (!live) throw new Error("예시 자료라 보내지 않음");
+    await put(path, { id, from: "대표실", kind: "바꿈", card: c.card, ...body, expectV: c.v, state: "대기", at: kst(new Date()) }, `대표실: 카드 ${c.card} ${sent[k].choice}`);
+    delete sent[k].sending; delete drafts[c.card]; store.set("ieumV2Sent", sent);
   } catch (e) { delete sent[k]; note(`보내지 못함 — ${e.message || e}`, true); }
   render();
 }
@@ -1234,6 +1405,16 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.open) { const n = Number(t.dataset.open); openCard = openCard === n ? null : n; render(); }
   else if (t.dataset.dec) { t.disabled = true; decide(Number(t.dataset.dec), t.dataset.ch); }
+  else if (t.dataset.bk) { openBk = openBk === t.dataset.bk ? null : t.dataset.bk; render(); }
+  else if (t.dataset.retell) { // 수정 목록 8번: 거부된 지시를 총괄에게 다시 말할 글을 채워 줌(보내기는 성화가 누름)
+    const turn = (D.turns || []).find((x) => x.id === t.dataset.retell), rs = turn ? rejOfTurn(turn) : [], m = document.getElementById("msg");
+    if (m) { m.value = `${rs.map((r) => `카드 ${r.card ?? "?"} 요청이 거부됐어요(${r.why || "이유 없음"})`).join(" / ")}. 이 지시를 고쳐서 다시 해 줘.`.slice(0, MAXLEN); m.focus(); m.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+  else if (t.id === "cutb") { if (cutArm && Date.now() - cutArm < 8000) cutCards(); else { cutArm = Date.now(); render(); } }
+  else if (t.id === "cuts") { showCut = !showCut; render(); }
+  else if (t.dataset.ok) { t.disabled = true; act(Number(t.dataset.ok), "ok"); }
+  else if (t.dataset.fix) { t.disabled = true; act(Number(t.dataset.fix), "fix"); }
+  else if (t.dataset.act) { t.disabled = true; act(Number(t.dataset.card), t.dataset.act); } // 수정 목록 4번
   else if (t.dataset.hide) { t.disabled = true; hide(t.dataset.hide); }
   else if (t.dataset.unhide) { t.disabled = true; unhide(t.dataset.unhide); }
   else if (t.id === "undohide") { if (lastHid) unhide(lastHid.id); }
@@ -1274,9 +1455,12 @@ document.addEventListener("keydown", (e) => {
   submitChat();
 });
 let composing = false, redrawLater = false;
-document.addEventListener("compositionstart", (e) => { if (e.target && e.target.id === "msg") composing = true; });
+const typing = (el) => !!el && (el.id === "msg" || !!(el.dataset && el.dataset.fx));
+document.addEventListener("input", (e) => { const x = e.target; if (x && x.dataset && x.dataset.fx) { drafts[x.dataset.fx] = x.value; const s = sent[`${x.dataset.fx}:${(cardOf(Number(x.dataset.fx)) || {}).v}`]; if (s && s.err) delete sent[`${x.dataset.fx}:${(cardOf(Number(x.dataset.fx)) || {}).v}`]; } });
+document.addEventListener("compositionstart", (e) => { if (typing(e.target)) composing = true; });
 document.addEventListener("compositionend", (e) => {
-  if (!e.target || e.target.id !== "msg") return;
+  if (!typing(e.target)) return;
+  if (e.target.dataset && e.target.dataset.fx) { drafts[e.target.dataset.fx] = e.target.value; composing = false; if (redrawLater) { redrawLater = false; render(); } return; }
   composing = false;
   if (redrawLater) { redrawLater = false; render(); }
   if (afterIme) { afterIme = false; setTimeout(submitChat, 0); }
