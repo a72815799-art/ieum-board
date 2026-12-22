@@ -327,16 +327,29 @@ async function load() {
   const hl = await names(m, P.hide);
   const memos = await loadMemos(m);
   const brief = await getJson(m, BRIEF, "snapHash"); // 수정 목록 6번: 비서실 Gemini 브리핑(읽기 전용)
+  const flows = await getJson(m, FLOW_LIST, "flows"); // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
   const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
   const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, brief };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, flows, brief };
 }
 // ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
 // 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
 // 그 뒤 새로 생기거나 바뀐(회차가 오른) 카드만 보인다. 카드 파일·작업대장·상태는 건드리지 않는다.
 const CUT_RE = /^_카드비움-\d{8}-\d{6}\.json$/;
 const BRIEF = "전달메모/비서/브리핑.json";
+// 수정 목록 10·11번(12/22): 업무 흐름 — 성화 지시 → 총괄 계획서 → Astra → 팀 선정 → 팀 → 품질팀 → 총괄 점검 → 완료·보고. 넘기기는 이음랩 프로그램이 함(화면은 보여 주기만)
+const FLOW_LIST = "전달메모/흐름/_목록.json";
+const FLOW_STEPS = ["지시", "계획서", "Astra", "검증", "일감", "팀 선정", "팀 지시", "팀 작업", "품질 요청", "품질 검증", "점검 요청", "최종 완료", "보고"];
+function flowBox() {
+  const fl = (D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : [];
+  const one = (f) => { const st = f.state === "done" ? "완료" : f.state === "stop" ? "멈춤" : "진행 중", i = (f.step || 1) - 1;
+    return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span></div>
+<div class="steps">${FLOW_STEPS.map((s, j) => `<span class="${f.state === "done" || j < i ? "done" : j === i ? "on" : ""}">${s}</span>`).join("")}</div>
+<div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
+${f.state === "stop" ? `<div class="rej" role="alert"><b>멈춤</b><div>${E(f.why || "이유 없음")}</div></div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}</div>`; };
+  return `<section class="pn"><h3>업무 흐름 <span class="muted small">이음랩 프로그램이 단계마다 넘김 · ${fl.length}건${D.flows ? " · " + hm(D.flows.at) : ""}</span></h3>${fl.map(one).join("") || '<p class="muted">아직 업무 흐름이 없어요(총괄에게 지시하면 계획서부터 생겨요).</p>'}</section>`;
+}
 // 수정 목록 6번: 비서실 브리핑 칸 — Gemini가 관리 프로그램 요약만 읽고 쓴 세 칸(막힌 것·정할 것·오늘 바뀐 것). 화면은 보여 주기만
 function briefBox() {
   const b = D.brief;
@@ -723,7 +736,7 @@ function hqStops(r) { // 관리 프로그램 요약(D.all.거부)만 읽음 — 
 }
 function vHq() {
   const { rows, rest } = hqGroups(D.all), turnHq = (D.all.cards || []).filter((c) => c.bucket === "총괄 차례");
-  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>
+  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>${flowBox()}
 <section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
     return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
 <div class="steps">${STEPS.map((s, j) => `<span class="${j === i ? "on" : j < i ? "done" : ""}">${s}</span>`).join("")}</div>
