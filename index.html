@@ -118,6 +118,15 @@ details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;max-height:
 .steps span{text-align:center;font-size:13px;padding:6px 2px;border-radius:8px;background:var(--bg);border:1px solid var(--ln)}
 .steps span.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .steps span.done{background:light-dark(#d8e4f0,#2c3a4a)}
+.steps span.skip{opacity:.45;text-decoration:line-through}
+.pg{display:flex;gap:2px;margin:4px 0}
+.pg i{flex:1;height:10px;border-radius:3px;background:var(--bg);border:1px solid var(--ln)}
+.pg i.d{background:var(--blue);border-color:var(--blue)}
+.pg i.o{background:var(--blue);border-color:var(--blue);opacity:.5}
+.pg i.x{background:var(--red);border-color:var(--red)}
+.tsum{width:100%;border-collapse:collapse;font-size:14px}
+.tsum th,.tsum td{text-align:left;padding:6px 8px;border-top:1px solid var(--ln);vertical-align:top;overflow-wrap:anywhere}
+.tsum th{border-top:0;font-weight:600}
 .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .flow .st{background:var(--bg);border:2px solid var(--ln);border-radius:12px;padding:10px 14px}
 .flow .st.q{border-style:dashed;color:var(--mu)}
@@ -518,7 +527,8 @@ function confirmHtml(f) {
   return `<div class="rej" style="border-color:${c.same ? "#2e7d32" : "#c62828"}"><b>목적지 확인 — 성화 답을 기다림</b> <span class="small muted">(다른 AI가 대화만 보고 정리 / 계획서만 거꾸로 읽음 — 서로의 답을 모름)</span>
 <div class="small" style="margin-top:6px"><b>합의 목록</b></div><ul class="small" style="margin:4px 0 0;padding-left:1.2em">${(c.items || []).map(item).join("") || "<li>(없음)</li>"}</ul>${c.changed ? `<div class="small">바뀐 곳: ${E(c.changed)}</div>` : ""}
 <div class="grid" style="margin-top:6px"><div><b class="small">성화 말대로라면 끝나면 보일 장면</b>${list(c.scene)}</div><div><b class="small">총괄 계획서만 읽으면 보일 장면</b>${list(c.planScene)}</div></div>
-<div class="small" style="margin-top:6px"><b class="${c.same ? "" : "red"}">${c.same ? "다른 곳 없음" : "다른 곳 " + (c.diffs || []).length + "개"}</b>${c.same ? "" : list(c.diffs)}</div>
+<div class="small" style="margin-top:6px"><b class="${c.same ? "" : "red"}">성화 말과 어긋나는 곳 ${c.same ? "없음" : (c.diffs || []).length + "개"}</b>${c.same ? "" : list(c.diffs)}</div>
+${(c.adds || []).length ? `<div class="small" style="margin-top:6px"><b>총괄이 더 정한 것 ${c.adds.length}개</b> <span class="muted">(성화가 말하지 않은 세부 — '맞아'를 누르면 이것도 함께 승인돼요)</span>${list(c.adds)}</div>` : ""}
 ${s && !s.err ? `<p class="small">${s.sending ? "보내는 중…" : `보냄 — '${s.ok ? "맞아" : "아니야"}' (${hm(s.at)})`}</p>` : `<div class="row" style="margin-top:6px"><button type="button" data-fok="${E(f.id)}">맞아</button><input id="fwhy-${E(f.id)}" placeholder="아니야면 이유(예: 대전이 아니라 서울)" style="flex:1;min-width:10em"><button type="button" data-fno="${E(f.id)}">아니야</button></div>${s && s.err ? `<p class="small red">${E(s.err)}</p>` : ""}`}</div>`;
 }
 async function sendConfirm(id, ok) {
@@ -548,15 +558,44 @@ ${selfOpen ? `<div class="fchart" data-fchart="_self"><div class="fscroll" style
 ${sel ? `<div class="small" style="margin-top:6px"><b>${E(sel.n)}. ${E(sel.who)}</b> — ${E(sel.does)}<br>근거: ${(sel.found || sel.refs || []).map((r) => `${E(r.file)}${r.line ? ":" + E(r.line) : ""}`).join(", ") || "없음"}${fNav(d, sel)}</div>` : ""}
 ${hereList ? `<div class="small" style="margin-top:6px"><b>지금 일이 있는 칸</b><ul style="margin:4px 0 0;padding-left:1.2em">${hereList}</ul></div>` : ""}</div>` : ""}</section>`;
 }
+// 12/23 수정 목록 28·33번: 성화만 누르는 단추 — 총괄 대화에 '[흐름] 번호 …' · '[건너뜀] 번호 …' 말을 보내고, 이음랩 프로그램이 받는다(총괄 AI를 부르지 않음)
+const skipOf = (f, j) => !!f.skip && ((f.skip.review && (j === 2 || j === 3)) || (f.skip.quality && (j === 8 || j === 9)));
+const oSent = {}; // 흐름 번호 → {text, at, sending, err}
+function ownNote(f) { const s = oSent[f.id]; return s ? `<p class="small ${s.err ? "red" : ""}" style="margin:4px 0 0">${s.err ? E(s.err) : s.sending ? "보내는 중…" : `보냄 — ${E(s.label)} (${hm(s.at)}) · 이음랩 프로그램이 받으면 위 상태가 바뀌어요`}</p>` : ""; }
+function ownBtns(f) {
+  const can = { intent: "목적지 확인", review: "계획서 검토", rewrite: "계획서", first: "첫 조각", team: "완료 보고", verify: "프로그램 검사", quality: "품질팀 판정", check: "총괄 점검" }[f.stopWhat];
+  return `<div class="row" style="margin-top:6px"><input id="owhy-${E(f.id)}" placeholder="다시 시킬 때 할 말(없어도 됨)" style="flex:1;min-width:10em"><button type="button" data-fown="${E(f.id)}|다시">팀·총괄에게 다시 시킴</button>${can ? `<button type="button" data-fown="${E(f.id)}|받아">이대로 받고 다음 단계로</button>` : ""}<button type="button" data-fown="${E(f.id)}|끝냄">이 업무 끝냄</button></div>${ownNote(f)}`;
+}
+function skipBtns(f) {
+  const sk = f.skip || {}, b = [];
+  if (f.step < 5) b.push(sk.review ? `<button type="button" data-fown="${E(f.id)}|건너뜀 Astra 취소">Astra 검토 다시 하기로</button>` : `<button type="button" data-fown="${E(f.id)}|건너뜀 Astra">이번엔 Astra 검토 건너뜀</button>`);
+  if (f.step < 11) b.push(sk.quality ? `<button type="button" data-fown="${E(f.id)}|건너뜀 품질 취소">품질팀 검증 다시 하기로</button>` : `<button type="button" data-fown="${E(f.id)}|건너뜀 품질">이번엔 품질팀 검증 건너뜀</button>`);
+  if (f.hold) b.push(`<button type="button" data-fown="${E(f.id)}|자체">이 업무만 Claude 자체 검증으로</button>`);
+  b.push(`<button type="button" data-fown="${E(f.id)}|끝냄">이 업무 끝냄</button>`);
+  return `<details class="small" style="margin-top:4px"${f.hold || oSent[f.id] ? " open" : ""}><summary>단계 고르기${f.hold ? ` — <b class="red">한도로 기다리는 중(${E(f.hold.why)})</b>` : ""}</summary><div class="row" style="margin-top:6px">${b.join("")}</div><p class="muted" style="margin:4px 0 0">건너뛸 수 있는 것은 Astra 검토와 품질팀 검증뿐이에요. 건너뛴 것은 흐리게 표시하고 완료 보고에 적어요.</p>${ownNote(f)}</details>`;
+}
+async function sendOwn(id, cmd) {
+  const why = /^(다시|끝냄)$/.test(cmd) ? mask(String((document.getElementById("owhy-" + id) || {}).value || "").trim()).slice(0, 300) : "";
+  const kind = cmd.startsWith("건너뜀") ? "건너뜀" : "흐름", rest = cmd.startsWith("건너뜀") ? cmd.slice(4).trim() : cmd + (why ? " " + why : "");
+  const at = kst(new Date()), mid = rid(""), text = `[${kind}] ${id} ${rest}`;
+  if (cmd === "끝냄" && !(oSent[id] && oSent[id].arm && Date.now() - oSent[id].arm < 8000)) { oSent[id] = { arm: Date.now(), err: "한 번 더 누르면 이 업무를 끝내요(더 진행하지 않음)." }; render(); return; }
+  oSent[id] = { label: text, at, sending: true }; render();
+  try { if (!live) throw new Error("예시 자료라 보내지 않음");
+    await putOnce(`${P.talk}/${mid}.json`, { id: mid, text, sentAt: at, by: "성화(업무 흐름 단추)" }, `총괄 대화: ${mid}`, G, "id");
+    pend.push({ id: mid, text, at }); store.set("ieumV2Pend", pend.slice(-20)); delete oSent[id].sending; }
+  catch (e) { oSent[id] = { err: `보내지 못함 — ${e.message || e}` }; }
+  render();
+}
 function flowBox() {
   // 화면 비우기(12/22 수정 목록 12번): 비운 시각 전에 마지막으로 바뀐 흐름은 감춤(실제 흐름은 그대로)
   const cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null;
-  const fl = ((D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : []).filter((f) => !(cutT && Date.parse(f.updated || f.at || 0) <= cutT));
+  const fl = flowsNow();
   const one = (f) => { const st = f.state === "done" ? "완료" : f.state === "stop" ? "멈춤" : "진행 중", i = (f.step || 1) - 1;
     return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span></div>
-<div class="steps">${FLOW_STEPS.map((s, j) => `<span class="${f.state === "done" || j < i ? "done" : j === i ? "on" : ""}">${s}</span>`).join("")}</div>
+<div class="steps">${FLOW_STEPS.map((s, j) => `<span class="${f.state === "done" || j < i ? "done" : j === i ? "on" : ""}${skipOf(f, j) ? " skip" : ""}"${skipOf(f, j) ? ' title="성화가 건너뛰기로 함"' : ""}>${s}</span>`).join("")}</div>
 <div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
-${f.state === "stop" ? `<div class="rej" role="alert"><b>멈춤</b><div>${E(f.why || "이유 없음")}</div></div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
+${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b><div>${E(f.why || "이유 없음")}</div>${f.back ? `<div class="small" style="margin-top:4px;white-space:pre-wrap"><b>무엇이 달랐나(${E(f.back.n)}번째 되돌림)</b>\n${E(f.back.text || f.back.why)}</div>` : ""}${f.closed ? "" : ownBtns(f)}</div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
+${f.state === "run" && f.back ? `<details class="small"><summary>되돌린 이유 보기(${E(f.back.n)}번째 · ${E(f.back.why)})</summary><div style="white-space:pre-wrap">${E(f.back.text || "")}</div></details>` : ""}${f.state === "run" ? skipBtns(f) : ""}
 ${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} 성화 '맞아')</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
 ${f.chart ? `<div class="row small" style="margin-top:4px"><button type="button" data-fchart-open="${E(f.id)}" data-rev="${E(f.chart)}" aria-expanded="${openFlow === f.id}">${openFlow === f.id ? "흐름도 닫기" : `흐름도 보기(계획서 ${E(f.chart)}판)`}</button></div>${openFlow === f.id ? chartHtml(f) : ""}` : ""}</div>`; };
   return `<section class="pn"><h3>업무 흐름 <span class="muted small">이음랩 프로그램이 단계마다 넘김 · ${fl.length}건${D.flows ? " · " + hm(D.flows.at) : ""}</span></h3>${fl.map(one).join("") || '<p class="muted">아직 업무 흐름이 없어요(총괄에게 지시하면 계획서부터 생겨요).</p>'}</section>`;
@@ -625,10 +664,10 @@ const TEAM_NAMES = ["개발1팀", "개발2팀", "개발3팀"];
 const TEAMS = { "개발1팀": [], "개발2팀": [], "개발3팀": [] };
 const progOf = (c) => { const r = String((c && c.room) || "").trim(); return /^[A-Za-z0-9._-]{1,80}$/.test(r) && /[A-Za-z0-9]/.test(r) ? r : null; }; // src/selfcare.mjs safeRoom과 같은 모양
 function devTeams(cards, teams = TEAMS) {
-  const byProg = new Map(), noProg = [];
+  const byProg = new Map(), noProg = [], byTeam = new Map();
   for (const c of (cards || []).filter((x) => x && x.lane === "개발")) {
     const p = progOf(c);
-    if (!p) { noProg.push(c); continue; }
+    if (!p) { const t = c.team != null && TEAM_NAMES.includes(String(c.team).trim()) ? String(c.team).trim() : null; if (t) { if (!byTeam.has(t)) byTeam.set(t, []); byTeam.get(t).push(c); } else noProg.push(c); continue; } // 12/23: 업무 흐름이 팀을 적은 카드
     if (!byProg.has(p)) byProg.set(p, []);
     byProg.get(p).push(c);
   }
@@ -641,6 +680,7 @@ function devTeams(cards, teams = TEAMS) {
     if (one && TEAM_NAMES.includes(one)) out.teams[one].push({ prog, cards: cs });
     else out.un.push({ prog, cards: cs, why: from.size > 1 ? `담당 팀 기록이 서로 다름(${[...from].join("·")})` : one ? `모르는 팀 이름(${one})` : "담당 팀 기록 없음" });
   }
+  for (const [t, cs] of byTeam) out.teams[t].push({ prog: "업무 흐름(새 프로그램)", cards: cs });
   if (noProg.length) out.un.push({ prog: null, cards: noProg, why: "프로그램을 확인할 수 없음(카드 '방' 칸이 비었거나 프로그램 이름 모양이 아님)" });
   return out;
 }
@@ -654,6 +694,62 @@ function qaWait(cards) {
   return cs.filter((c) => c.lane === "개발" && c.quality === "품질 검증 대기");
 }
 
+// ---- 12/23 수정 목록 29·30번(성화 "각 팀은 현재 어떤 업무를 배정 받았는지, 무엇을 하는지, 진척도는 어느정도인지 표시 해야해")
+// 팀 방마다 배정 받은 업무·지금 하는 업무·몇 단계인지·끝난 업무의 보고와 결과물. 재료는 이음랩 프로그램이 쓰는 업무 흐름 목록(_목록.json)뿐 — AI를 부르지 않는다.
+const DEPT_TEAMS = { "개발": ["개발1팀", "개발2팀", "개발3팀"], "도구": ["도구 검색팀"], "신사업": ["신사업 발굴팀"], "블로그": ["블로그 글 제작팀"], "영상": ["영상 제작팀"], "회의": ["AI 회의실"] };
+const ROOM_TEAM = { biz: "신사업 발굴팀", meet: "AI 회의실", blog: "블로그 글 제작팀", tool: "도구 검색팀", video: "영상 제작팀" };
+const ALL_TEAMS = Object.values(DEPT_TEAMS).flat();
+const RUN_WHO = { intent: "목적지 확인(다른 AI)", review: "계획서 검토", rewrite: "총괄이 계획서 고쳐 쓰는 중", pick: "총괄이 팀 고르는 중", first: "팀이 첫 조각 만드는 중", team: "팀이 전체 작업 중", verify: "이음랩 프로그램 검사 중", quality: "품질팀 검증 중", check: "총괄 완료 점검 중", report: "총괄이 대표 보고 쓰는 중" };
+function flowsNow() { const cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null; return ((D && D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : []).filter((f) => !(cutT && Date.parse(f.updated || f.at || 0) <= cutT)); }
+function flowWhere(f) {
+  if (f.state === "done") return "완료 보고 올림";
+  if (f.state === "stop") return f.closed ? "성화가 끝냄" : "멈춤";
+  if (f.confirm) return "성화 답을 기다림(목적지 확인 — 총괄 방에서 '맞아'/'아니야')";
+  if (f.hold) return `한도 대기 — ${f.hold.why}`;
+  return f.running ? `${RUN_WHO[f.running] || f.running}${f.since ? " · " + hm(f.since) + "부터" : ""}` : "다음 단계로 넘어가는 중";
+}
+const flowState = (f) => f.state === "done" ? "완료" : f.state === "stop" ? (f.closed ? "끝냄" : "멈춤") : f.team ? "진행 중" : "배정 전(계획·검토 중)";
+// 그 팀에 배정됐거나(팀 선정 뒤), 팀이 하나뿐인 부서라 올 팀이 정해진 업무
+function teamFlows(t) { return flowsNow().filter((f) => f.team === t || (!f.team && (DEPT_TEAMS[f.dept] || []).length === 1 && DEPT_TEAMS[f.dept][0] === t)); }
+function teamSum(t) { const all = teamFlows(t); return { all, run: all.filter((f) => f.state === "run"), now: all.filter((f) => f.state === "run" && f.team === t && (f.running === "first" || f.running === "team")), done: all.filter((f) => f.state === "done"), stop: all.filter((f) => f.state === "stop") }; }
+function teamLine(t) { const x = teamSum(t); if (!x.all.length) return "배정된 업무 없음"; const cur = x.now[0] || x.run[0];
+  return `배정 ${x.all.length}건 · 진행 ${x.run.length} · 완료 ${x.done.length}${x.stop.length ? ` · 멈춤 ${x.stop.length}` : ""}${cur ? ` · 지금: ${cur.title} ${cur.step}/13` : ""}`; }
+const pgBar = (f) => `<div class="pg" role="img" aria-label="13단계 중 ${E(f.step)}단계">${FLOW_STEPS.map((_, j) => `<i class="${f.state === "done" || j < (f.step || 1) - 1 ? "d" : j === (f.step || 1) - 1 ? (f.state === "stop" ? "x" : "o") : ""}"></i>`).join("")}</div>`;
+const flowPath = (f, name) => `전달메모/흐름/${f.id}/${name}`;
+function flowFiles(f) { // 눌러서 여는 기록·결과물(저장소 사본)
+  const fs = [];
+  if (f.state === "done") fs.push(["총괄 완료 보고", "보고.md"]);
+  if (f.round) fs.push(["팀 완료 보고", `완료보고-${f.round}.md`]);
+  if (f.qualityBy && !/건너뜀|그대로 받음/.test(f.qualityBy) && f.round) fs.push(["품질팀 판정", `품질-${f.round}.md`]);
+  for (const o of (f.outputs || []).slice(0, 8)) fs.push([o.replace(/^산출물\//, "결과물: "), o]);
+  fs.push(["계획서", `계획서-${f.rev || 1}.md`]);
+  if (f.backN) fs.push([`되돌린 이유(${f.backN}번째)`, `되돌림-${f.backN}.md`]);
+  return `<div class="row small" style="margin-top:2px">${fs.map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}`;
+}
+function flowMini(f) {
+  const st = flowState(f), tr = f.tries || {}, nb = (tr.rework || 0) + (tr.rewrite || 0);
+  return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${f.card ? "카드 " + E(f.card) + " · " : ""}${E(f.id)}</span></div>
+${pgBar(f)}<div class="row small"><span class="tag${st === "진행 중" ? " b" : st === "멈춤" ? " r" : ""}">${st}</span><b>${E(f.step)}/13 ${E(f.stepName || "")}</b><span>${E(flowWhere(f))}</span>${nb ? `<span class="muted">되돌림 ${nb}번</span>` : ""}</div>
+<div class="small muted">지시 ${hm(f.at)} · 마지막 바뀜 ${hm(f.updated)}${f.doneAt ? " · 완료 " + hm(f.doneAt) : ""}${f.user ? ` · 성화 지시: ${E(f.user)}` : ""}</div>
+${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b> ${E(f.why || "이유 없음")}${f.closed ? "" : ' <span class="muted">— 총괄 방 업무 흐름 칸에서 다시 시키거나 그대로 받을 수 있어요</span>'}</div>` : ""}${f.state !== "stop" && f.last ? `<div class="small">${E(f.last.text)}</div>` : ""}
+${f.skip && (f.skip.review || f.skip.quality) || (f.accepted || []).length ? `<div class="small muted">건너뜀(성화 선택): ${E([f.skip && f.skip.review ? "Astra 검토" : null, f.skip && f.skip.quality ? "품질팀 검증" : null, ...(f.accepted || []).map((x) => x + " 그대로 받음")].filter(Boolean).join(", "))}</div>` : ""}${flowFiles(f)}</div>`;
+}
+function teamBox(t, wrap = true) {
+  const x = teamSum(t), wait = x.run.filter((f) => !x.now.includes(f));
+  const part = (h, fs, empty) => `<h4 style="margin:12px 0 0">${h} <span class="muted small">${fs.length}건</span></h4>${fs.map(flowMini).join("") || `<p class="muted" style="margin:4px 0 0">${empty}</p>`}`;
+  const body = `<p class="small" style="margin:4px 0 0">${E(teamLine(t))}</p>
+${part("지금 하는 업무", x.now, "지금 이 팀 AI가 하고 있는 일 없음")}${wait.length ? part("배정 받은 업무(다른 단계에 있음)", wait, "") : ""}${x.stop.length ? part("멈춘 업무", x.stop, "") : ""}${part("끝난 업무", x.done, "아직 끝난 업무 없음")}`;
+  return wrap ? `<section class="pn"><h3>${E(t)} — 맡은 업무 <span class="muted small">총괄이 넘긴 업무 흐름 · ${D.flows ? hm(D.flows.at) : "-"}</span></h3>${body}</section>` : body;
+}
+// 전체 보기·대표실: 팀마다 한 줄
+function teamTable() {
+  const rows = ALL_TEAMS.map((t) => { const x = teamSum(t), cur = x.now[0] || x.run[0], id = Object.keys(ROOM_TEAM).find((k) => ROOM_TEAM[k] === t) || "dev";
+    return `<tr><td><a href="#${id}">${E(t)}</a></td><td>${x.all.length}건${x.stop.length ? ` <span class="red">(멈춤 ${x.stop.length})</span>` : ""}</td><td>${cur ? E(cur.title) : '<span class="muted">없음</span>'}</td><td>${cur ? `${E(cur.step)}/13 ${E(cur.stepName || "")} <span class="muted">— ${E(flowWhere(cur))}</span>` : x.done.length ? `<span class="muted">완료 ${x.done.length}건</span>` : ""}</td></tr>`; }).join("");
+  const qa = flowsNow().filter((f) => f.state === "run" && (f.running === "quality" || f.running === "verify"));
+  return `<section class="pn"><h3>팀별 업무 <span class="muted small">배정·지금 하는 일·몇 단계인지 · ${D.flows ? hm(D.flows.at) : "-"}</span></h3><div style="overflow-x:auto"><table class="tsum"><tr><th>팀</th><th>배정</th><th>지금 하는 업무</th><th>단계</th></tr>${rows}
+<tr><td><a href="#qa">품질팀</a></td><td>${flowsNow().filter((f) => f.qualityBy || f.running === "quality").length}건</td><td>${qa[0] ? E(qa[0].title) : '<span class="muted">없음</span>'}</td><td>${qa[0] ? `${E(qa[0].step)}/13 ${E(flowWhere(qa[0]))}` : ""}</td></tr></table></div></section>`;
+}
+
 // 자료 방 공통 표 — 방 하나가 한 줄. 같은 층 줄을 더하면 전체 보기 칸·방 화면·파일 목록이 같이 생긴다(경로는 이 표에만 둔다 — P와 겹치지 않음).
 // 경로 끝이 .확장자면 파일 하나, 아니면 폴더. deep: 한 단계 아래 폴더의 파일까지 센다. ready:false는 '준비 중'.
 const ROOMS = [
@@ -661,7 +757,7 @@ const ROOMS = [
   { id: "meet", floor: "1층", name: "AI 회의실", parts: [{ k: "회의 요청", path: "전달메모/회의요청" }, { k: "회의록", path: "전달메모/회의록" }] },
   { id: "blog", floor: "1층", name: "블로그 글 제작팀", parts: [{ k: "블로그 자료", path: "이음랩/블로그", deep: true }] },
   { id: "tool", floor: "1층", name: "도구 검색팀", parts: [{ k: "도구 요청", path: "전달메모/도구요청.md" }] },
-  { id: "video", floor: "1층", name: "영상 제작팀", note: "AI·도구 미정" }, // 4차: 칸만 열고 AI·도구는 미정(성화 12/18 결정 5) — 영상 제작 기능은 없음
+  { id: "video", floor: "1층", name: "영상 제작팀", note: "영상 파일이 아니라 영상 기획 문서를 만들어요(유료 영상 도구는 성화 승인 필요)" }, // 4차: 칸만 열고 AI·도구는 미정(성화 12/18 결정 5) — 영상 제작 기능은 없음
   { id: "arch", floor: "지하", name: "자료 보관실", parts: [{ k: "자료", path: "전달메모/첨부" }], results: true },
 ];
 const LATER = []; // 준비 중인 방 — 4차까지 모두 만듦(PC 동기화 3차 VIEWS.pcsync, AI 배정 4차 VIEWS.ai)
@@ -778,7 +874,7 @@ ${openBk ? bkList(openBk) : `<p class="small muted" style="margin:6px 0 0">숫�
 <div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span title="${b} ${n0(o[b])}건" style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
 <div class="key">${BUCKETS.map((b) => `<span><i style="background:${BCOL[b]}"></i>${b}</span>`).join("")}</div></div></section>
 <div class="grid"><section class="pn"><h3>내가 정할 것</h3>${dec.length ? dec.map(decRow).join("") : `<p class="muted">지금 정할 것이 없어요.</p>`}</section>
-<section class="pn">${chat()}</section></div>`;
+<section class="pn">${chat()}</section></div>${teamTable()}`;
 }
 // 대표실 숫자 칸을 누르면 그 칸의 카드 목록(12/21). '내가 볼 것'은 카드마다 바로 누르는 단추
 function bkList(bk) {
@@ -979,9 +1075,10 @@ function resInfo() {
 const roomInfo = (r) => [...(r.parts || []).map(partInfo), ...(r.results ? [resInfo()] : []), ...(r.note ? [r.note] : [])];
 function devInfo(a) {
   const g = devTeams(a.cards), dev = (a.cards || []).filter((c) => c.lane === "개발" && c.bucket === "진행 중"), dead = dev.filter((c) => c.works && c.works.kind === "없음").length;
-  return { lines: [TEAM_NAMES.map((t) => `${t.replace("개발", "")} ${nCards(g.teams[t])}장`).join(" · ") + ` · 미배정 ${nCards(g.un)}장`, `진행 중 ${dev.length}건${dead ? ` · 실제로 안 돎 ${dead}건` : ""}`], red: dead, lit: dev.length };
+  const fl = TEAM_NAMES.flatMap((t) => teamSum(t).run), devWait = flowsNow().filter((f) => f.dept === "개발" && !f.team && f.state === "run").length;
+  return { lines: [`업무 흐름 진행 ${fl.length}건${devWait ? ` · 팀 배정 전 ${devWait}건` : ""}`, TEAM_NAMES.map((t) => `${t.replace("개발", "")} ${nCards(g.teams[t])}장`).join(" · ") + ` · 미배정 ${nCards(g.un)}장`, `진행 중 ${dev.length}건${dead ? ` · 실제로 안 돎 ${dead}건` : ""}`], red: dead, lit: dev.length };
 }
-function qaInfo(a) { const q = qaWait(a.cards); return q ? `품질 검증 대기 ${q.length}건` : "품질 검증 대기 미확인(카드 모음에 품질 칸 없음)"; }
+function qaInfo(a) { const n = flowsNow().filter((f) => f.state === "run" && (f.running === "quality" || f.running === "verify")).length; const q = qaWait(a.cards); return (n ? `지금 검증 중 ${n}건 · ` : "") + (q ? `품질 검증 대기 ${q.length}건` : "품질 검증 대기 미확인(카드 모음에 품질 칸 없음)"); }
 
 function vBldg() {
   const a = D.all, s = a.비서실 || {}, cnt = counts(), hq = hqGroups(a), dv = devInfo(a);
@@ -994,14 +1091,14 @@ function vBldg() {
     { floor: "지하", id: "pcsync", nm: "PC 동기화", info: [psInfo()] },
     { floor: "지하", id: "ai", nm: "AI 배정", info: [aiInfo()] },
   ];
-  const rooms = [...fixed, ...ROOMS.map((r) => r.ready === false ? { floor: r.floor, nm: r.name, later: r.later } : { floor: r.floor, id: r.id, nm: r.name, info: roomInfo(r) }), ...LATER.map((x) => ({ floor: x.floor, nm: x.name, later: x.later }))];
+  const rooms = [...fixed, ...ROOMS.map((r) => r.ready === false ? { floor: r.floor, nm: r.name, later: r.later } : { floor: r.floor, id: r.id, nm: r.name, info: [...(ROOM_TEAM[r.id] ? [teamLine(ROOM_TEAM[r.id])] : []), ...roomInfo(r)] }), ...LATER.map((x) => ({ floor: x.floor, nm: x.name, later: x.later }))];
   const floors = ["5층", "4층", "3층", "2층", "1층", "지하"].concat([...new Set(rooms.map((r) => r.floor))].filter((f) => !["5층", "4층", "3층", "2층", "1층", "지하"].includes(f)));
   const box = (f) => f.id ? `<a class="rm" href="#${f.id}"><span class="nm">${E(f.nm)}</span><span class="small muted">${f.info.map((t, i) => `<span class="${i === 1 && f.red ? "red" : ""}">${E(t)}</span>`).join(" · ")}</span></a>`
     : `<div class="rm off"><span class="nm">${E(f.nm)}</span><span class="small muted">${E(f.later)}에 만들어요</span></div>`;
   return `<div class="bld" role="list"><div class="roof">이음랩</div>
 ${floors.map((fl) => { const rs = rooms.filter((r) => r.floor === fl); return rs.length ? `<div class="fl" role="listitem"><span class="no">${fl}</span><div class="rms">${rs.map(box).join("")}</div></div>` : ""; }).join("")}
 <div class="ground"></div></div>
-<section class="pn"><h3>전체 카드 ${E(a.total)}장</h3><div class="nums" style="margin-top:10px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div></section>
+${teamTable()}<section class="pn"><h3>전체 카드 ${E(a.total)}장</h3><div class="nums" style="margin-top:10px">${BUCKETS.map((b) => `<div class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}"><b>${cnt[b]}</b>${b}</div>`).join("")}</div></section>
 ${records()}`;
 }
 
@@ -1015,20 +1112,30 @@ function progBox(g, why) {
 }
 function vDev() {
   const g = devTeams(D.all.cards), dead = (D.all.cards || []).filter((c) => c.lane === "개발" && c.bucket === "진행 중" && c.works && c.works.kind === "없음");
-  return `<section class="pn"><h2>개발실</h2><p class="muted" style="margin:4px 0 0">프로그램별로 팀을 나눠요 — 같은 프로그램의 카드는 한 팀에 모여요. 만든 AI와 검증한 AI가 같으면 '완료'로 받지 않아요. 끝난 카드는 품질팀으로 가요.</p></section>
+  return `<section class="pn"><h2>개발실</h2><p class="muted" style="margin:4px 0 0">대표실에서 총괄에게 지시한 개발 업무가 팀마다 어디까지 갔는지 보여요(배정 받은 업무 · 지금 하는 업무 · 13단계 중 몇 단계). 만든 AI와 검증한 AI가 같으면 카드는 '완료'가 아니라 대표실 '내가 볼 것'으로 가요.</p></section>
 ${dead.length ? `<section class="pn" id="dead" role="alert"><h3 class="red">실제로 안 돎 ${dead.length}건</h3><p class="small muted" style="margin:4px 0 0">진행 중인데 하는 세션·앱 대화·다른 PC가 없는 카드예요. 총괄에게 이유를 물어보세요.</p>${dead.map((c) => cardRow(c, devWorks(c))).join("")}</section>` : ""}
 <div class="teams">${TEAM_NAMES.map((t) => { const gs = g.teams[t];
-    return `<section class="pn team"><h3>${t} <span class="muted small">카드 ${nCards(gs)}장</span></h3><p class="small" style="margin:4px 0">팀 검증: Codex</p>
-<div class="depts"><div class="dept">검증 부서</div><div class="dept">Codex 검증 부서</div></div>
-${gs.length ? gs.map((x) => progBox(x)).join("") : `<p class="muted">아직 배정된 업무 없음</p>`}</section>`; }).join("")}</div>
+    return `<section class="pn team"><h3>${t} <span class="muted small">업무 ${teamSum(t).all.length}건 · 카드 ${nCards(gs)}장</span></h3>
+${teamBox(t, false)}
+<h4 style="margin:12px 0 0">카드 <span class="muted small">${nCards(gs)}장</span></h4>${gs.length ? gs.map((x) => progBox(x)).join("") : `<p class="muted" style="margin:4px 0 0">이 팀 카드 없음</p>`}</section>`; }).join("")}</div>
+${(() => { const w = flowsNow().filter((f) => f.dept === "개발" && !f.team); return w.length ? `<section class="pn"><h3>팀 배정 전 <span class="muted small">${w.length}건 — 계획서·목적지 확인·검토를 지나면 총괄이 팀을 골라요</span></h3>${w.map(flowMini).join("")}</section>` : ""; })()}
 <section class="pn"><h3>미배정 <span class="muted small">카드 ${nCards(g.un)}장 · 프로그램 ${g.un.filter((x) => x.prog).length}개</span></h3>
 <p class="small muted" style="margin:4px 0 0">담당 팀 기록이 없거나 서로 다른 프로그램은 통째로 여기 둬요(지어내서 나누지 않아요). 팀이 정해지면 그 프로그램 카드가 모두 그 팀으로 옮겨가요.</p>
 ${g.un.map((x) => progBox(x, x.why)).join("") || `<p class="muted">없음</p>`}</section>`;
 }
-const QA_NOTE = "품질팀은 팀 검증과 다른 AI로 검증합니다. 어떤 AI를 쓸지는 아직 정하지 않았어요(정해지면 AI 배정 방에서 확인해요).";
+function qaFlows() {
+  const fl = flowsNow(), now = fl.filter((f) => f.state === "run" && (f.running === "quality" || f.running === "verify")), wait = fl.filter((f) => f.state === "run" && (f.step === 9 || f.step === 10) && !now.includes(f));
+  const seen = fl.filter((f) => f.qualityBy && !now.includes(f) && !wait.includes(f));
+  const row = (f) => flowMini(f).replace('<div class="row small">', `<div class="small">검증한 곳: <b>${E(f.qualityBy || "아직 없음")}</b> · 만든 팀: ${E(f.team || "-")}</div><div class="row small">`);
+  return `<section class="pn"><h3>품질팀 — 맡은 검증 <span class="muted small">지금 ${now.length}건 · 기다림 ${wait.length}건 · 끝남 ${seen.length}건</span></h3>
+<h4 style="margin:12px 0 0">지금 검증 중 <span class="muted small">${now.length}건</span></h4>${now.map(row).join("") || '<p class="muted" style="margin:4px 0 0">지금 검증 중인 업무 없음</p>'}
+${wait.length ? `<h4 style="margin:12px 0 0">검증 차례를 기다림 <span class="muted small">${wait.length}건</span></h4>${wait.map(row).join("")}` : ""}
+<h4 style="margin:12px 0 0">검증 끝난 업무 <span class="muted small">${seen.length}건</span></h4>${seen.map(row).join("") || '<p class="muted" style="margin:4px 0 0">아직 없음</p>'}</section>`;
+}
+const QA_NOTE = "품질팀 검증은 이음랩 프로그램이 업무 흐름 9~10단계에서 맡겨요. 누가 검증했는지(Codex·Gemini·Claude 자체)는 업무마다 아래에 적혀요.";
 function vQa() {
   const q = qaWait(D.all.cards);
-  return `<section class="pn"><h2>품질팀</h2><p class="notice">${QA_NOTE}</p><p class="small muted" style="margin:6px 0 0">개발실과 따로 있는 조직이에요. 이번 차수에는 검증 AI를 정하지 않았고 검증도 돌리지 않아요.</p></section>
+  return `<section class="pn"><h2>품질팀</h2><p class="notice">${QA_NOTE}</p><p class="small muted" style="margin:6px 0 0">개발실과 따로 있는 조직이에요. 팀이 만든 결과물을 계획서의 완료 기준으로 다시 확인해요.</p></section>${qaFlows()}
 <section class="pn"><h3>품질 검증 대기 <span class="muted small">${q ? `${q.length}건` : "미확인"}</span></h3>${q ? (q.map((c) => cardRow(c, devWho(c))).join("") || `<p class="muted">품질 검증 대기 카드 없음</p>`) : `<p class="red">품질 검증 대기를 확인하지 못했어요 — 카드 모음에 품질 칸이 없어요.</p>`}</section>`;
 }
 
@@ -1150,8 +1257,8 @@ ${p.links.length ? `<div class="row">${p.links.map((l) => `<button type="button"
 }
 function vShelf(id) {
   const r = roomOf(id);
-  return `<section class="pn"><h2>${E(r.name)}</h2><p class="muted" style="margin:4px 0 0">${roomInfo(r).map(E).join(" · ")}</p>${(r.parts || []).length || r.results ? `<p class="small muted" style="margin:4px 0 0">파일 이름을 누르면 여기서 열려요. AI를 부르지 않고 저장소 목록만 읽어요.</p>` : `<p class="small muted" style="margin:4px 0 0">아직 맡길 일과 쓸 AI·도구를 정하지 않았어요. 정해지면 이 방에 붙여요.</p>`}</section>
-${(r.parts || []).map((p) => partBox(p, id)).join("")}${r.results ? resBox() : ""}`;
+  return `<section class="pn"><h2>${E(r.name)}</h2><p class="muted" style="margin:4px 0 0">${roomInfo(r).map(E).join(" · ")}</p>${(r.parts || []).length || r.results ? `<p class="small muted" style="margin:4px 0 0">파일 이름을 누르면 여기서 열려요. AI를 부르지 않고 저장소 목록만 읽어요.</p>` : ""}</section>
+${ROOM_TEAM[id] ? teamBox(ROOM_TEAM[id]) : ""}${(r.parts || []).map((p) => partBox(p, id)).join("")}${r.results ? resBox() : ""}`;
 }
 
 // ==== AI 배정 규칙(4차, 업무전달-24) — 화면 없이 도는 순수 함수(시험이 이 덩어리만 떼어 돌림) ====
@@ -1654,6 +1761,7 @@ document.addEventListener("click", (e) => {
   else if (t.id === "cuts") { showCut = !showCut; render(); }
   else if (t.dataset.fchartOpen) openChart(t.dataset.fchartOpen, t.dataset.rev);
   else if (t.id === "selfmap") { selfOpen = !selfOpen; render(); }
+  else if (t.dataset.fown) { const [oid, ocmd] = t.dataset.fown.split("|"); sendOwn(oid, ocmd); }
   else if (t.dataset.fok) { t.disabled = true; sendConfirm(t.dataset.fok, true); }
   else if (t.dataset.fno) { t.disabled = true; sendConfirm(t.dataset.fno, false); }
   else if (t.dataset.ok) { t.disabled = true; act(Number(t.dataset.ok), "ok"); }
