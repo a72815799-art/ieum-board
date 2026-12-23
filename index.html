@@ -376,6 +376,8 @@ function drawChart(data, opt) {
   // 1) 줄 순서: 묶음 머리 줄 + 칸 줄(접힌 묶음은 묶음 칸 하나)
   const rows = [], rowOf = {}, groupStat = {};
   for (const s of steps) { const g = s.group || ""; const st = groupStat[g] || (groupStat[g] = { n: 0, err: 0, warn: 0 }); st.n++; st.err += errOf[s.n] || 0; st.warn += warnOf[s.n] || 0; }
+  // 접힌 묶음 칸의 한 줄: 그 묶음이 무엇을 하나(칸들의 '하는 일'을 차례로, 너무 길면 줄임)
+  const foldLine = (g) => { const t = steps.filter((s) => (s.group || "") === g).map((s) => String(s.does || "").replace(/\(.*?\)/g, "").trim()).filter(Boolean).join(" → "); const max = Math.max(20, Math.floor(boxW / 11)); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
   let curG = null;
   for (const s of steps) {
     const g = s.group || "";
@@ -450,7 +452,7 @@ function drawChart(data, opt) {
     if (r.kind === "band") continue;
     if (r.kind === "fold") {
       const st = groupStat[r.g], red = st.err > 0;
-      P.push(`<g data-group="${esc(r.g)}" style="cursor:pointer"><rect x="${left}" y="${r.y}" width="${boxW}" height="${r.h}" rx="6" fill="${red ? "#fbe3e3" : "#eeeeee"}" stroke="${red ? "#d9534f" : "#999999"}" stroke-dasharray="4 3"/><text x="${left + boxW / 2}" y="${r.y + r.h / 2 + 5}" text-anchor="middle" font-size="13" fill="${red ? "#7a1c1c" : "#333333"}">${esc(r.g)} — 접힘(${st.n}칸${st.err ? `, 문제 ${st.err}` : ""}) · 누르면 펼침</text></g>`);
+      P.push(`<g data-group="${esc(r.g)}" style="cursor:pointer"><rect x="${left}" y="${r.y}" width="${boxW}" height="${r.h}" rx="6" fill="${red ? "#fbe3e3" : "#eeeeee"}" stroke="${red ? "#d9534f" : "#999999"}" stroke-dasharray="4 3"/><text x="${left + boxW / 2}" y="${r.y + r.h / 2 - 3}" text-anchor="middle" font-size="14" font-weight="bold" fill="${red ? "#7a1c1c" : "#333333"}">${esc(r.g)} (${st.n}칸${st.err ? `, 문제 ${st.err}` : ""}) · 누르면 펼침</text><text x="${left + boxW / 2}" y="${r.y + r.h / 2 + 15}" text-anchor="middle" font-size="11" fill="#555555">${esc(foldLine(r.g))}</text></g>`);
       continue;
     }
     const s = r.s, isBad = errOf[s.n] > 0, warn = !isBad && warnOf[s.n] > 0, shown = (s.gives || []).some((g) => g.shown);
@@ -546,7 +548,7 @@ async function sendConfirm(id, ok) {
 let selfOpen = false;
 function selfMapBox() {
   const d = D.selfMap; if (!d) return "";
-  if (!FC._self) FC._self = { folded: new Set(), selected: null, data: d };
+  if (!FC._self) FC._self = { folded: new Set((d.steps || []).map((s) => s.group).filter(Boolean)), selected: null, data: d }; // 17번: 처음엔 묶음 4개만 — 누르면 그 묶음이 펼쳐짐
   FC._self.data = d;
   const c = FC._self, errs = (d.issues || []).filter((i) => i.level === "err"), here = d.here || {};
   const hereList = Object.entries(here).sort((a, b) => a[0] - b[0]).map(([n, xs]) => { const s = (d.steps || []).find((x) => String(x.n) === n); return `<li>${E(n)}번 ${E(s ? s.who + " — " + s.does : "")}: ${xs.map((x) => `${E(x.title)}${x.state === "stop" ? ' <b class="red">멈춤</b>' : ""}`).join(", ")}</li>`; }).join("");
@@ -757,7 +759,7 @@ const ROOMS = [
   { id: "meet", floor: "1층", name: "AI 회의실", parts: [{ k: "회의 요청", path: "전달메모/회의요청" }, { k: "회의록", path: "전달메모/회의록" }] },
   { id: "blog", floor: "1층", name: "블로그 글 제작팀", parts: [{ k: "블로그 자료", path: "이음랩/블로그", deep: true }] },
   { id: "tool", floor: "1층", name: "도구 검색팀", parts: [{ k: "도구 요청", path: "전달메모/도구요청.md" }] },
-  { id: "video", floor: "1층", name: "영상 제작팀", note: "영상 파일이 아니라 영상 기획 문서를 만들어요(유료 영상 도구는 성화 승인 필요)" }, // 4차: 칸만 열고 AI·도구는 미정(성화 12/18 결정 5) — 영상 제작 기능은 없음
+  { id: "video", floor: "1층", name: "영상 제작팀", note: "자막 화면으로 된 영상 파일(mp4)을 만들어요 — 이 PC의 무료 도구(ffmpeg), 소리 없음(유료 영상 도구는 성화 승인 필요)" }, // 12/23 성화 "영상 파일이어야 해"
   { id: "arch", floor: "지하", name: "자료 보관실", parts: [{ k: "자료", path: "전달메모/첨부" }], results: true },
 ];
 const LATER = []; // 준비 중인 방 — 4차까지 모두 만듦(PC 동기화 3차 VIEWS.pcsync, AI 배정 4차 VIEWS.ai)
