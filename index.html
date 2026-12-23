@@ -1063,6 +1063,7 @@ const shelfOf = (p) => (D && D.shelf ? D.shelf[p] : null);
 function partInfo(p) {
   const s = shelfOf(p.path);
   if (!s) return `${p.k} 미확인${live ? "" : "(예시 자료)"}`;
+  if (s.st === "ok" && cutMs()) { const n = s.items.filter((x) => afterCut(x.at)).length; return `${p.k} ${n ? n + "개" : "새 자료 없음"}`; }
   if (s.st === "ok") return isFilePath(p.path) ? `${p.k} 수정 ${hm(s.at)}` : `${p.k} ${s.items.length}개`;
   if (s.st === "empty") return `${p.k} 자료 없음`;
   return `${p.k} 미확인(${WHY[s.st] || WHY.fail})`;
@@ -1070,7 +1071,7 @@ function partInfo(p) {
 function resInfo() {
   const r = D && D.results;
   if (!r) return `결과물 미확인${live ? "" : "(예시 자료)"}`;
-  if (r.st === "ok") return `결과물 보관 프로젝트 ${r.projects.filter((x) => x.links.length).length}곳`;
+  if (r.st === "ok") return `결과물 보관 프로젝트 ${r.projects.filter((x) => x.links.length && afterCut(x.updated)).length}곳`;
   if (r.st === "empty") return "결과물 없음";
   return `결과물 미확인(${WHY[r.st] || WHY.fail})`;
 }
@@ -1236,12 +1237,16 @@ function viewer(k) {
 function fileRow(x) {
   return `<div class="fr"><button type="button" class="opn" data-file="${E(x.path)}">${E(x.name)}</button><span class="small muted">${x.at ? `수정 ${hm(x.at)}` : x.why ? `수정일 확인 못 함(${E(WHY[x.why] || WHY.fail)})` : "수정일 읽기 전"}</span>${x.url ? `<a class="small" href="${E(x.url)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ""}</div>${viewer(x.path)}`;
 }
+const cutMs = () => (D && D.cut && !showCut ? Date.parse(D.cut.at) : null); // 화면을 비운 시각(숨긴 것 보기 중이면 없음)
+const afterCut = (at) => { const t = cutMs(); return !t || Date.parse(at || "") > t; }; // 비운 뒤에 바뀐 것만(수정일을 모르면 감춤)
+const CUT_EMPTY = "화면을 비웠어요 — 그 뒤 새로 생기거나 바뀐 자료가 없어요(실제 파일은 그대로)";
 function partBox(p, rid) {
-  const s = shelfOf(p.path);
+  const s0 = shelfOf(p.path), s = s0 && s0.st === "ok" && cutMs() ? { ...s0, items: s0.items.filter((x) => afterCut(x.at)) } : s0;
   const head = `<h3>${E(p.k)} <span class="muted small">${E(p.path)}${isFilePath(p.path) ? "" : "/"}</span></h3>`;
   if (!s) return `<section class="pn">${head}<p class="muted">${live ? "아직 읽지 않았어요" : "예시 자료라 읽지 않아요 — GitHub 커넥터에 연결되면 실제 자료를 보여요"}</p></section>`;
   if (s.st === "empty") return `<section class="pn">${head}<p class="muted">자료 없음</p></section>`;
   if (s.st !== "ok") return `<section class="pn">${head}<p class="red">읽지 못했어요 — ${E(WHY[s.st] || WHY.fail)}</p></section>`;
+  if (cutMs() && !s.items.length) return `<section class="pn">${head}<p class="muted">${CUT_EMPTY}</p></section>`;
   const st = RD[rid], dated = s.items.filter((x) => x.at).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), rest = s.items.filter((x) => !x.at);
   const busy = st && st.busy;
   const note = isFilePath(p.path) ? "" : busy ? `수정일 읽는 중 ${st.n}/${st.total} — 다 읽으면 최근 수정 순으로 정렬해요. 아래는 아직 이름 순이에요.` : rest.length ? `최근 수정 순 · 수정일을 모르는 ${rest.length}개는 맨 아래(이름 순)` : "최근 수정 순";
@@ -1254,7 +1259,9 @@ function resBox() {
   if (!r) return `<section class="pn">${head}<p class="muted">${live ? "아직 읽지 않았어요" : "예시 자료라 읽지 않아요"}</p></section>`;
   if (r.st === "empty") return `<section class="pn">${head}<p class="muted">결과물 없음</p></section>`;
   if (r.st !== "ok") return `<section class="pn">${head}<p class="red">읽지 못했어요 — ${E(WHY[r.st] || WHY.fail)}</p></section>`;
-  return `<section class="pn">${head}${r.projects.map((p) => `<div class="cd"><div class="h"><span class="n" style="font-size:18px">${E(p.name)}</span><span class="small muted">올린 때 ${hm(p.updated)}</span></div>
+  const ps = r.projects.filter((p) => afterCut(p.updated));
+  if (cutMs() && !ps.length) return `<section class="pn">${head}<p class="muted">${CUT_EMPTY}</p></section>`;
+  return `<section class="pn">${head}${ps.map((p) => `<div class="cd"><div class="h"><span class="n" style="font-size:18px">${E(p.name)}</span><span class="small muted">올린 때 ${hm(p.updated)}</span></div>
 ${p.links.length ? `<div class="row">${p.links.map((l) => `<button type="button" data-res="${E(l.href)}">${E(l.label)}</button>`).join("")}</div>${p.links.map((l) => viewer("res:" + l.href)).join("")}` : `<p class="small muted" style="margin:0">${p.private ? "상담·내담자 관련이라 공개 저장소에 올리지 않아요" : "올린 결과물 없음"} — PC ${E(p.pcPath || "")}</p>`}</div>`).join("")}</section>`;
 }
 function vShelf(id) {
