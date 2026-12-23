@@ -244,6 +244,27 @@ const rid = (from) => { const k = kst(new Date()); return k.slice(0, 10).replace
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 let D = null, live = false, showHidden = false, openCard = null, busy = false, sending = false;
+let curV = "bldg", rcutArm = 0; // 12/23 방별 비우기(성화 "총괄만..혹은 개발만.. 내가 원하는 부서만 백지"): 숨김 폴더의 _방비움-<방>-<시각>.json — 그 방을 볼 때만 화면 비우기와 같이 거른다
+const RCUT_RE = /^_방비움-([a-z]{2,10})-(\d{8}-\d{6})\.json$/;
+const NO_RCUT = new Set(["bldg", "pcsync", "ai"]);
+function CUT() { // 지금 보는 방에 적용할 비움 = 전체 비움과 이 방 비움을 합친 것(늦은 시각, 카드 회차는 큰 쪽)
+  const a = D && D.cut, b = D && D.rcuts && D.rcuts[curV];
+  if (!a || !b) return b ? { ...b, room: true } : a || null;
+  const cards = { ...a.cards }; for (const [k, n] of Object.entries(b.cards)) cards[k] = Math.max(cards[k] || 0, n);
+  return { at: Date.parse(a.at) >= Date.parse(b.at) ? a.at : b.at, cards, room: Date.parse(b.at) > Date.parse(a.at) };
+}
+async function cutRoom(room) {
+  const raw = D.raw || D.all, k = kst(new Date()), cards = {};
+  for (const c of raw.cards || []) cards[c.card] = Number(c.v) || 1;
+  const prev = (D.rcuts || {})[room]; D.rcuts = { ...(D.rcuts || {}), [room]: { at: k, cards } }; showCut = false; rcutArm = 0; render();
+  try { if (live) await put(`${P.hide}/_방비움-${room}-${stampOf(k)}.json`, { at: k, room, cards }, "현황판 방 비우기"); else note("예시 자료라 이 화면에서만 비웠어요"); }
+  catch (e) { D.rcuts = { ...D.rcuts, [room]: prev }; if (!prev) delete D.rcuts[room]; note(`방을 비우지 못함 — ${e.message || e}`, true); render(); }
+}
+function rcutBar() {
+  if (NO_RCUT.has(curV)) return "";
+  const armed = rcutArm && Date.now() - rcutArm < 8000;
+  return `<div class="row small" style="justify-content:flex-end;margin:0 0 6px"><button type="button" id="rcut">${armed ? "정말 비울까요? 한 번 더 누르세요" : "이 방만 비우기"}</button></div>`;
+}
 let showCut = false, cutArm = 0; // 화면 비우기: 숨긴 카드 보기, 한 번 더 눌러야 비움
 let openBk = null; const drafts = {}; // 대표실: 펼친 숫자 칸, 카드별로 적던 글(다시 그려도 남게)
 let clrArm = 0, lastHid = null; // 검토 12/21: 비우기는 한 번 더 눌러야 · 방금 숨긴 말 되돌리기({ id, at } — 15초 동안만 보임)
@@ -340,8 +361,10 @@ async function load() {
   const selfMap = await getJson(m, "전달메모/흐름/_이음랩흐름.json", "steps"); // 수정 목록 13번: 이음랩 자신의 흐름도(대화 감시가 소스로 확인해 올림) // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
   const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
   const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
+  const rlast = {}; for (const n of hl) { const x = n.match(RCUT_RE); if (x && (!rlast[x[1]] || n > rlast[x[1]])) rlast[x[1]] = n; } // 방마다 가장 늦은 것 하나
+  const rcuts = {}; await Promise.all(Object.entries(rlast).map(async ([room, n]) => { const c = cutOf(await getJson(m, `${P.hide}/${n}`, "cards")); if (c) rcuts[room] = c; }));
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, flows, brief, selfMap };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, rcuts, flows, brief, selfMap };
 }
 // ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
 // 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
@@ -590,7 +613,7 @@ async function sendOwn(id, cmd) {
 }
 function flowBox() {
   // 화면 비우기(12/22 수정 목록 12번): 비운 시각 전에 마지막으로 바뀐 흐름은 감춤(실제 흐름은 그대로)
-  const cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null;
+  const cutT = CUT() && !showCut ? Date.parse(CUT().at) : null;
   const fl = flowsNow();
   const one = (f) => { const st = f.state === "done" ? "완료" : f.state === "stop" ? "멈춤" : "진행 중", i = (f.step || 1) - 1;
     return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span></div>
@@ -604,7 +627,7 @@ ${f.chart ? `<div class="row small" style="margin-top:4px"><button type="button"
 }
 // 수정 목록 6번: 비서실 브리핑 칸 — Gemini가 관리 프로그램 요약만 읽고 쓴 세 칸(막힌 것·정할 것·오늘 바뀐 것). 화면은 보여 주기만
 function briefBox() {
-  const b0 = D.brief, cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null;
+  const b0 = D.brief, cutT = CUT() && !showCut ? Date.parse(CUT().at) : null;
   const b = b0 && cutT && Date.parse(b0.at || 0) <= cutT ? null : b0; // 12/22 수정 목록 12번: 화면을 비운 뒤에는 그 전 브리핑을 감춤
   if (!b) return `<section class="pn"><h3>비서 브리핑 <span class="muted small">Gemini</span></h3><p class="muted">아직 브리핑이 없어요(대화 감시가 카드 요약이 바뀌면 만들어요).</p></section>`;
   const head = `<h3>비서 브리핑 <span class="muted small">${E(b.model || "Gemini")} · ${hm(b.at)} · 요약 ${hm(b.snapAt)} 기준</span></h3><p class="small muted" style="margin:4px 0 0">${E(b.읽기전용 || "읽기 전용")}</p>`;
@@ -627,9 +650,9 @@ function cutView(a, cut) {
   return { ...a, cards, total: cards.length, lanes, 정할것: only(a.정할것), 비서실: { ...s, 오늘: only(s.오늘), 지남: only(s.지남), 성화답: only(s.성화답), 못읽음: only(s.못읽음) }, 총괄: after(a.총괄), 거부: after(a.거부), 충돌: after(a.충돌), 직접고침: after(a.직접고침) };
 }
 function cutBanner() {
-  if (!D.cut) return "";
-  const n = (D.raw.cards || []).length - (cutView(D.raw, D.cut).cards || []).length;
-  return `<section class="pn cutb"><div class="row" style="justify-content:space-between"><span class="small">${hm(D.cut.at)}에 화면을 비웠어요 — 그 뒤 새로 생기거나 바뀐 카드만 보여요. 실제 카드·작업은 그대로예요.</span><button type="button" id="cuts" aria-pressed="${showCut}">${showCut ? "숨긴 카드 다시 감추기" : `숨긴 카드 보기 (${n}장)`}</button></div></section>`;
+  const C = CUT(); if (!C) return rcutBar();
+  const n = (D.raw.cards || []).length - (cutView(D.raw, C).cards || []).length;
+  return `<section class="pn cutb"><div class="row" style="justify-content:space-between"><span class="small">${hm(C.at)}에 ${C.room ? "이 방을" : "화면을"} 비웠어요 — 그 뒤 새로 생기거나 바뀐 카드만 보여요. 실제 카드·작업은 그대로예요.</span><button type="button" id="cuts" aria-pressed="${showCut}">${showCut ? "숨긴 카드 다시 감추기" : `숨긴 카드 보기 (${n}장)`}</button></div></section>${rcutBar()}`;
 }
 async function cutCards() {
   const raw = D.raw || D.all, k = kst(new Date()), cards = {};
@@ -646,7 +669,8 @@ async function refresh() {
   if (r && !r.error) {
     for (const id of (D && live ? D.hidden : [])) r.hidden.add(id); // 방금 숨긴 것이 아직 안 올라왔어도 유지
     if (D && live && D.cleared && (!r.cleared || r.cleared < D.cleared)) r.cleared = D.cleared;
-    if (D && live && D.cut && (!r.cut || Date.parse(r.cut.at) < Date.parse(D.cut.at))) r.cut = D.cut; // 방금 비운 것이 아직 안 올라왔어도 유지
+    if (D && live && D.cut && (!r.cut || Date.parse(r.cut.at) < Date.parse(D.cut.at))) r.cut = D.cut;
+    if (D && live && D.rcuts) { r.rcuts = r.rcuts || {}; for (const [k, c] of Object.entries(D.rcuts)) if (!r.rcuts[k] || Date.parse(r.rcuts[k].at) < Date.parse(c.at)) r.rcuts[k] = c; } // 방금 비운 방 유지 // 방금 비운 것이 아직 안 올라왔어도 유지
     if (D && live && D.marks) for (const k of ["h", "s"]) for (const [id, t] of D.marks[k]) if (t > (r.marks[k].get(id) ?? -1)) r.marks[k].set(id, t); // 방금 누른 숨김·다시 보이기 유지
     const first = !live; D = r; live = true; note(`실제 자료 · ${hm(kst(new Date()))}에 읽음`);
     if (first) setTimeout(enterRoom, 0); // 방 주소로 바로 열었으면 첫 자료를 읽은 뒤 그 방 수정일을 읽음
@@ -702,7 +726,7 @@ const DEPT_TEAMS = { "개발": ["개발1팀", "개발2팀", "개발3팀"], "도�
 const ROOM_TEAM = { biz: "신사업 발굴팀", meet: "AI 회의실", blog: "블로그 글 제작팀", tool: "도구 검색팀", video: "영상 제작팀" };
 const ALL_TEAMS = Object.values(DEPT_TEAMS).flat();
 const RUN_WHO = { intent: "목적지 확인(다른 AI)", review: "계획서 검토", rewrite: "총괄이 계획서 고쳐 쓰는 중", pick: "총괄이 팀 고르는 중", first: "팀이 첫 조각 만드는 중", team: "팀이 전체 작업 중", verify: "이음랩 프로그램 검사 중", quality: "품질팀 검증 중", check: "총괄 완료 점검 중", report: "총괄이 대표 보고 쓰는 중" };
-function flowsNow() { const cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null; return ((D && D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : []).filter((f) => !(cutT && Date.parse(f.updated || f.at || 0) <= cutT)); }
+function flowsNow() { const cutT = CUT() && !showCut ? Date.parse(CUT().at) : null; return ((D && D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : []).filter((f) => !(cutT && Date.parse(f.updated || f.at || 0) <= cutT)); }
 function flowWhere(f) {
   if (f.state === "done") return "완료 보고 올림";
   if (f.state === "stop") return f.closed ? "성화가 끝냄" : "멈춤";
@@ -725,6 +749,9 @@ function flowFiles(f) { // 눌러서 여는 기록·결과물(저장소 사본)
   if (f.qualityBy && !/건너뜀|그대로 받음/.test(f.qualityBy) && f.round) fs.push(["품질팀 판정", `품질-${f.round}.md`]);
   for (const o of (f.outputs || []).slice(0, 8)) fs.push([o.replace(/^산출물\//, "결과물: "), o]);
   fs.push(["계획서", `계획서-${f.rev || 1}.md`]);
+  // 12/23(성화 "이음랩에 프로그램 내부 플로챠트도 넣어"): 이음랩 프로그램이 만든 코드를 읽어 그린 흐름도와, 계획(동작 순서)과 견준 표
+  const cr = f.codeCmp || (f.dept === "개발" && f.round && (f.qualityBy || f.quick) ? f.round : 0);
+  if (cr) fs.push(["프로그램 내부 흐름도(코드)", `코드흐름도-${cr}.html`], ["흐름도 비교(계획 ↔ 코드)", `흐름도비교-${cr}.md`]);
   if (f.backN) fs.push([`되돌린 이유(${f.backN}번째)`, `되돌림-${f.backN}.md`]);
   return `<div class="row small" style="margin-top:2px">${fs.map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}`;
 }
@@ -1179,7 +1206,10 @@ async function openFile(path) {
   const m = await mcp(), name = path.split("/").pop();
   const r = await call(m, "get_file_contents", { owner: G.owner, repo: G.repo, path, ref: G.branch });
   if (!r.ok) VW[path] = { err: `열지 못함 — ${WHY[r.why] || WHY.fail}` };
-  else if (TEXT_EXT.test(name)) {
+  else if (/\.html?$/i.test(name)) { // 그림(html)은 글자가 아니라 그림으로 — 스크립트가 돌지 않는 칸(sandbox) 안에
+    const t = resText(r.r) ?? r.ts.filter((x) => !/^successfully downloaded/i.test(String(x).trim())).sort((a, b) => String(b).length - String(a).length)[0];
+    VW[path] = t == null ? { err: "열지 못함 — 내용이 비었어요" } : { html: String(t), name, blob: new Blob([String(t)], { type: "text/html" }), type: "text/html", size: String(t).length };
+  } else if (TEXT_EXT.test(name)) {
     const t = resText(r.r) ?? r.ts.filter((x) => !/^successfully downloaded/i.test(String(x).trim())).sort((a, b) => String(b).length - String(a).length)[0];
     let text = t == null ? null : String(t);
     if (text != null && /\.json$/i.test(name)) { try { text = JSON.stringify(JSON.parse(text), null, 1); } catch (e) {} }
@@ -1237,7 +1267,7 @@ function viewer(k) {
 function fileRow(x) {
   return `<div class="fr"><button type="button" class="opn" data-file="${E(x.path)}">${E(x.name)}</button><span class="small muted">${x.at ? `수정 ${hm(x.at)}` : x.why ? `수정일 확인 못 함(${E(WHY[x.why] || WHY.fail)})` : "수정일 읽기 전"}</span>${x.url ? `<a class="small" href="${E(x.url)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ""}</div>${viewer(x.path)}`;
 }
-const cutMs = () => (D && D.cut && !showCut ? Date.parse(D.cut.at) : null); // 화면을 비운 시각(숨긴 것 보기 중이면 없음)
+const cutMs = () => (D && CUT() && !showCut ? Date.parse(CUT().at) : null); // 화면을 비운 시각(숨긴 것 보기 중이면 없음)
 const afterCut = (at) => { const t = cutMs(); return !t || Date.parse(at || "") > t; }; // 비운 뒤에 바뀐 것만(수정일을 모르면 감춤)
 const CUT_EMPTY = "화면을 비웠어요 — 그 뒤 새로 생기거나 바뀐 자료가 없어요(실제 파일은 그대로)";
 function partBox(p, rid) {
@@ -1603,7 +1633,7 @@ function render() {
   if (composing) { redrawLater = true; return; } // 한글 조합 중에는 입력 칸을 갈아 끼우지 않음 — 조합이 끝나면 그린다
   const back = keep();
   if (!D.raw) D.raw = D.all; // 새로 읽은 자료(원본) — 화면 비우기는 보이는 것만 거름
-  D.all = showCut ? D.raw : cutView(D.raw, D.cut);
+  curV = v; D.all = showCut ? D.raw : cutView(D.raw, CUT());
   box.innerHTML = cutBanner() + (VIEWS[v] ? VIEWS[v]() : vShelf(v));
   back(); upCnt();
 }
@@ -1768,6 +1798,7 @@ document.addEventListener("click", (e) => {
   }
   else if (t.id === "cutb") { if (cutArm && Date.now() - cutArm < 8000) cutCards(); else { cutArm = Date.now(); render(); } }
   else if (t.id === "cuts") { showCut = !showCut; render(); }
+  else if (t.id === "rcut") { if (rcutArm && Date.now() - rcutArm < 8000) cutRoom(curV); else { rcutArm = Date.now(); render(); } }
   else if (t.dataset.fchartOpen) openChart(t.dataset.fchartOpen, t.dataset.rev);
   else if (t.id === "selfmap") { selfOpen = !selfOpen; render(); }
   else if (t.dataset.fown) { const [oid, ocmd] = t.dataset.fown.split("|"); sendOwn(oid, ocmd); }
