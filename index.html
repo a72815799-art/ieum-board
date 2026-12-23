@@ -327,11 +327,12 @@ async function load() {
   const hl = await names(m, P.hide);
   const memos = await loadMemos(m);
   const brief = await getJson(m, BRIEF, "snapHash"); // 수정 목록 6번: 비서실 Gemini 브리핑(읽기 전용)
-  const flows = await getJson(m, FLOW_LIST, "flows"); // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
+  const flows = await getJson(m, FLOW_LIST, "flows");
+  const selfMap = await getJson(m, "전달메모/흐름/_이음랩흐름.json", "steps"); // 수정 목록 13번: 이음랩 자신의 흐름도(대화 감시가 소스로 확인해 올림) // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
   const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
   const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, flows, brief };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, flows, brief, selfMap };
 }
 // ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
 // 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
@@ -341,18 +342,229 @@ const BRIEF = "전달메모/비서/브리핑.json";
 // 수정 목록 10·11번(12/22): 업무 흐름 — 성화 지시 → 총괄 계획서 → Astra → 팀 선정 → 팀 → 품질팀 → 총괄 점검 → 완료·보고. 넘기기는 이음랩 프로그램이 함(화면은 보여 주기만)
 const FLOW_LIST = "전달메모/흐름/_목록.json";
 const FLOW_STEPS = ["지시", "계획서", "Astra", "검증", "일감", "팀 선정", "팀 지시", "팀 작업", "품질 요청", "품질 검증", "점검 요청", "최종 완료", "보고"];
+// ---- 12/22: 흐름도(이음랩 프로그램이 계획서 '동작 순서'로 만든 흐름도-<판>.json을 그림 — AI가 그리지 않음)·목적지 확인 단추
+// 그리는 코드는 src/chart-draw.js 사본(시험이 두 곳이 같은지 봄)
+/* chart-draw:start */
+// 계획서 흐름도 그리기(수정 목록 14번, 성화 12/22 "총괄이 작성한 계획서를 이음랩 프로그램이 플로챠트를 그리는 방향으로").
+// AI가 그리지 않는다 — plan-chart.mjs가 읽고 검사한 '동작 순서' 자료만으로 SVG를 만든다. 바깥 모듈을 쓰지 않는다:
+// 현황판(board/v2/index.html)에 이 함수를 그대로 넣어 쓴다(시험이 두 곳이 같은지 확인).
+// 모양(판 2, 성화 12/22 "선이 겹치지 않게"): 칸은 위→아래 한 줄. 누가는 칸 왼쪽 색 띠·이름(좌우 지그재그 없음). 글자는 자르지 않고 줄바꿈.
+//   바로 아래 칸으로 가는 선은 짧은 세로 화살표. 건너뛰기·되돌아가기 선은 오른쪽 여백에서 선마다 자기 세로 길(트랙)을 따로 쓰고,
+//   칸에 붙는 자리도 선마다 따로라서 두 선이 같은 자리를 지나가지 않는다(겹침 없음 — 시험이 확인). 칸 안에도 글자로 '↩ 7번'처럼 적는다.
+//   칸을 누르면 그 칸의 선만 진하게, 나머지 선은 흐리게. 묶음은 접을 수 있다(접으면 묶음 칸 하나).
+function drawChart(data, opt) {
+  opt = opt || {};
+  const steps = (data && data.steps) || [], issues = (data && data.issues) || [], here = (data && data.here) || {};
+  const folded = opt.folded || {}, isF = (g) => !!g && (typeof folded.has === "function" ? folded.has(g) : !!folded[g]);
+  const sel = opt.selected == null ? null : String(opt.selected);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const PAL = ["#5b52c9", "#1a7f8a", "#b8641c", "#2f7d32", "#a3367a", "#3b6fb6", "#8a6d1a", "#6b5b4b"];
+  const whos = []; for (const s of steps) if (!whos.includes(s.who)) whos.push(s.who);
+  const colOf = (w) => PAL[Math.max(0, whos.indexOf(w)) % PAL.length];
+  const wrapAll = (t, n) => { const out = []; let s = String(t || "").trim(); while (s) { if (s.length <= n) { out.push(s); break; } let cut = s.lastIndexOf(" ", n); if (cut < n * 0.6) cut = n; out.push(s.slice(0, cut).trim()); s = s.slice(cut).trim(); } return out; };
+  const errOf = {}, warnOf = {};
+  for (const i of issues) if (i.step != null) { const m = i.level === "warn" ? warnOf : errOf; m[i.step] = (m[i.step] || 0) + 1; }
+  // 1) 줄 순서: 묶음 머리 줄 + 칸 줄(접힌 묶음은 묶음 칸 하나)
+  const rows = [], rowOf = {}, groupStat = {};
+  for (const s of steps) { const g = s.group || ""; const st = groupStat[g] || (groupStat[g] = { n: 0, err: 0, warn: 0 }); st.n++; st.err += errOf[s.n] || 0; st.warn += warnOf[s.n] || 0; }
+  let curG = null;
+  for (const s of steps) {
+    const g = s.group || "";
+    if (g !== curG) { curG = g; if (g) { rows.push({ kind: "band", g }); if (isF(g)) rows.push({ kind: "fold", g, ports: [] }); } }
+    if (isF(g)) { rowOf[s.n] = rows[rows.length - 1]; continue; }
+    const r = { kind: "step", s, ports: [] }; rows.push(r); rowOf[s.n] = r;
+  }
+  rows.forEach((r, i) => { r.i = i; });
+  const nextBox = (i) => { for (let k = i + 1; k < rows.length; k++) if (rows[k].kind !== "band") return k; return -1; };
+  // 2) 선 나누기: 바로 아래 칸 = 곧은 선, 나머지 = 오른쪽 트랙 선
+  const bad = data.badEdges || [], edges = [], seen = new Set();
+  for (const s of steps) for (const t of s.next || []) {
+    const a = rowOf[s.n], b = rowOf[t]; if (!a || !b || a === b) continue;
+    const key = a.i + ">" + b.i; if (seen.has(key)) continue; seen.add(key);
+    const e = { a, b, from: s.n, to: t, back: b.i < a.i, bad: bad.some((x) => x.from === s.n && x.to === t) };
+    e.straight = !e.back && nextBox(a.i) === b.i;
+    edges.push(e);
+  }
+  const track = edges.filter((e) => !e.straight);
+  // 트랙 고르기: 짧은 선부터 안쪽 트랙, 세로 구간이 겹치는 선끼리는 다른 트랙
+  const used = [];
+  for (const e of [...track].sort((p, q) => Math.abs(p.b.i - p.a.i) - Math.abs(q.b.i - q.a.i) || p.a.i - q.a.i)) {
+    const lo = Math.min(e.a.i, e.b.i), hi = Math.max(e.a.i, e.b.i);
+    let t = 0; while ((used[t] || []).some(([x, y]) => !(hi < x || lo > y))) t++;
+    (used[t] = used[t] || []).push([lo, hi]); e.t = t;
+  }
+  for (const e of track) { e.a.ports.push({ e, other: e.b.i }); e.b.ports.push({ e, other: e.a.i }); }
+  // 칸 안 글자: 건너뛰기·되돌림을 글로도
+  const doesOf = (n) => { const x = steps.find((y) => y.n === n); return x ? x.does : ""; };
+  for (const r of rows) if (r.kind === "step") {
+    const out = track.filter((e) => e.a === r);
+    r.jump = out.map((e) => `${e.back ? "↩" : "↓"} ${e.to}번${e.back ? "으로 되돌림" : "으로 건너뜀"}: ${doesOf(e.to)}`);
+  }
+  // 3) 크기·자리
+  const left = 12, boxW = 460, per = 30, gap = 24, top = 16, bandH = 30, tw = 14;
+  const nT = used.length, gx0 = left + boxW + 26;
+  const W = Math.max(680, gx0 + nT * tw + 16);
+  let y = top;
+  for (const r of rows) {
+    r.y = y;
+    if (r.kind === "band") { r.h = bandH; y += bandH + 10; continue; }
+    if (r.kind === "fold") { r.h = Math.max(48, (r.ports.length + 1) * 10); y += r.h + gap; continue; }
+    const s = r.s;
+    r.lines = wrapAll(`${s.n}. ${s.does}`, per);
+    r.sub = wrapAll("→ " + ((s.gives || []).map((g) => g.name).join(", ") || "(내는 것 없음)"), 40);
+    r.jl = r.jump.flatMap((j) => wrapAll(j, 40));
+    r.h = Math.max(8 + 15 + r.lines.length * 18 + r.sub.length * 15 + r.jl.length * 15 + 8, (r.ports.length + 1) * 10);
+    y += r.h + gap;
+  }
+  const H = y;
+  for (const r of rows) if (r.ports && r.ports.length) { r.ports.sort((p, q) => p.other - q.other || p.e.t - q.e.t); r.ports.forEach((p, k) => { p.y = r.y + (k + 1) * r.h / (r.ports.length + 1); }); }
+  const portY = (r, e) => r.ports.find((p) => p.e === e).y;
+  const P = [];
+  P.push(`<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ${W} ${H}" role="img" font-family="sans-serif" style="max-width:${W}px"><title>${esc(data.title || "계획서 흐름도")}</title>`);
+  P.push(`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6"/></marker></defs>`);
+  // 묶음 띠(선보다 먼저)
+  for (const r of rows) if (r.kind === "band") {
+    const st = groupStat[r.g], f = isF(r.g);
+    P.push(`<g data-group="${esc(r.g)}" style="cursor:pointer"><rect x="${left}" y="${r.y}" width="${boxW}" height="${r.h}" rx="4" fill="#8882"/><text x="${left + 10}" y="${r.y + r.h / 2 + 5}" font-size="13" font-weight="600" fill="currentColor">${f ? "▸" : "▾"} ${esc(r.g)} · ${st.n}칸${st.err ? ` · 문제 ${st.err}` : ""}${st.warn ? ` · 주의 ${st.warn}` : ""}</text></g>`);
+  }
+  // 선
+  for (const e of edges) {
+    const on = sel != null && (String(e.from) === sel || String(e.to) === sel), dim = sel != null && !on;
+    const col = e.bad ? "#d9534f" : on ? "#5b52c9" : e.back ? "#7d76c9" : "#8a8a8a", sw = on ? 2.4 : 1.4;
+    let d;
+    if (e.straight) { const cx = left + 40; d = `M${cx} ${e.a.y + e.a.h} V${e.b.y - 2}`; }
+    else { const gx = gx0 + e.t * tw, ya = portY(e.a, e), yb = portY(e.b, e); d = `M${left + boxW} ${ya} H${gx} V${yb} H${left + boxW + 2}`; }
+    P.push(`<path data-edge="${esc(e.from)}-${esc(e.to)}" d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${e.back ? ' stroke-dasharray="5 4"' : ""}${dim ? ' opacity=".25"' : ""} marker-end="url(#ah)"/>`);
+  }
+  // 칸
+  for (const r of rows) {
+    if (r.kind === "band") continue;
+    if (r.kind === "fold") {
+      const st = groupStat[r.g], red = st.err > 0;
+      P.push(`<g data-group="${esc(r.g)}" style="cursor:pointer"><rect x="${left}" y="${r.y}" width="${boxW}" height="${r.h}" rx="6" fill="${red ? "#fbe3e3" : "#eeeeee"}" stroke="${red ? "#d9534f" : "#999999"}" stroke-dasharray="4 3"/><text x="${left + boxW / 2}" y="${r.y + r.h / 2 + 5}" text-anchor="middle" font-size="13" fill="${red ? "#7a1c1c" : "#333333"}">${esc(r.g)} — 접힘(${st.n}칸${st.err ? `, 문제 ${st.err}` : ""}) · 누르면 펼침</text></g>`);
+      continue;
+    }
+    const s = r.s, isBad = errOf[s.n] > 0, warn = !isBad && warnOf[s.n] > 0, shown = (s.gives || []).some((g) => g.shown);
+    const rv = (data.review || {})[s.n], hn = (here[s.n] || here[String(s.n)] || []).length;
+    const fill = isBad ? "#fbe3e3" : warn ? "#fdf1d8" : shown ? "#ebe8fd" : "#f6f6f6", stroke = hn ? "#e8590c" : isBad ? "#d9534f" : warn ? "#c98a16" : shown ? "#6c63d6" : "#a0a0a0";
+    const txt = isBad ? "#7a1c1c" : warn ? "#6b4506" : shown ? "#342c8a" : "#2c2c2c", wc = colOf(s.who);
+    const isSel = sel === String(s.n);
+    P.push(`<g data-step="${esc(s.n)}" style="cursor:pointer"${sel != null && !isSel && !edges.some((e) => (String(e.from) === sel && e.to === s.n) || (String(e.to) === sel && e.from === s.n)) ? ' opacity=".55"' : ""}><title>${esc(`${s.n}. ${s.who} — ${s.does}\n받는 것: ${(s.takes || []).join(", ") || "없음"}\n내는 것: ${(s.gives || []).map((g) => g.name).join(", ") || "없음"}\n다음: ${s.end ? "끝" : (s.next || []).join(", ")}`)}</title>`);
+    P.push(`<rect x="${left}" y="${r.y}" width="${boxW}" height="${r.h}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isSel || hn ? 2.8 : 1}"/>`);
+    P.push(`<rect x="${left}" y="${r.y}" width="7" height="${r.h}" rx="3" fill="${wc}"/>`);
+    let ty = r.y + 8 + 11;
+    P.push(`<text x="${left + 16}" y="${ty}" font-size="11.5" font-weight="700" fill="${wc}">${esc(s.who)}</text>`);
+    if (hn) P.push(`<text x="${left + boxW - 10}" y="${ty}" text-anchor="end" font-size="11.5" font-weight="700" fill="#e8590c">지금 여기 ${hn}건</text>`);
+    ty += 4;
+    for (const l of r.lines) { ty += 18; P.push(`<text x="${left + 16}" y="${ty}" font-size="13.5" font-weight="600" fill="${txt}">${esc(l)}</text>`); }
+    for (const l of r.sub) { ty += 15; P.push(`<text x="${left + 16}" y="${ty}" font-size="11.5" fill="${txt}" opacity=".8">${esc(l)}</text>`); }
+    for (const l of r.jl) { ty += 15; P.push(`<text x="${left + 16}" y="${ty}" font-size="11.5" fill="#5b52c9">${esc(l)}</text>`); }
+    if (rv) P.push(`<circle cx="${left + boxW - 12}" cy="${r.y + r.h - 12}" r="5" fill="${rv.verdict === "맞음" ? "#2f9e5b" : rv.verdict === "틀림" ? "#d9534f" : "#c98a16"}"><title>${esc("칸 검토: " + rv.verdict)}</title></circle>`);
+    if (s.end) P.push(`<text x="${left + boxW - (rv ? 24 : 10)}" y="${r.y + r.h - 8}" text-anchor="end" font-size="11.5" font-weight="700" fill="${txt}">끝</text>`);
+    P.push(`</g>`);
+  }
+  P.push(`</svg>`);
+  return P.join("");
+}
+/* chart-draw:end */
+// 수정 목록 18번(성화 12/22 "14번을 누르면 15번으로 넘어 가는 것이 아니라..1번으로 화면이 보여"): 흐름도 상자 스크롤을 다시 그려도 지키고,
+// 칸을 고르면 그 칸과 다음 칸이 보이게 바로 옮기고, 고른 칸 아래 '다음·앞' 단추로 화살표를 따라간다.
+function fNav(d, sel) {
+  const steps = d.steps || [], byN = (n) => steps.find((x) => String(x.n) === String(n)), cut = (s) => { s = String(s || ""); return s.length > 24 ? s.slice(0, 24) + "…" : s; };
+  const btn = (n, tag) => { const x = byN(n); return `<button type="button" data-fgo="${E(n)}" style="margin:4px 6px 0 0">${tag} ${E(n)}번${x ? " " + E(cut(x.does)) : ""}</button>`; };
+  const nx = (sel.next || []).map((n) => btn(n, Number(n) < Number(sel.n) ? "↩ 다음(되돌림):" : "↓ 다음:"));
+  const pv = steps.filter((x) => (x.next || []).some((n) => String(n) === String(sel.n))).map((x) => btn(x.n, Number(x.n) > Number(sel.n) ? "↩ 여기로 되돌아오는 칸:" : "↑ 앞:"));
+  return `<div>${nx.join("") || (sel.end ? '<span class="muted">여기서 끝</span>' : "")}${pv.join("")}</div>`;
+}
+function fShow(id) { // 고른 칸(과 바로 다음 칸)이 흐름도 상자 안에 보이게 옮김
+  const c = FC[id], box = [...document.querySelectorAll("[data-fchart]")].find((b) => b.dataset.fchart === id), sc = box && box.querySelector(".fscroll");
+  if (!c || !sc || c.selected == null) return;
+  const g = sc.querySelector(`[data-step="${CSS.escape(String(c.selected))}"]`); if (!g) return;
+  const at = (el) => { const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(); return { top: r.top - s.top + sc.scrollTop, bot: r.bottom - s.top + sc.scrollTop }; };
+  const a = at(g), view = sc.clientHeight, pad = 12;
+  let lo = a.top, hi = a.bot;
+  const nxt = (c.nextOf || [])[0];
+  if (nxt != null) { const g2 = sc.querySelector(`[data-step="${CSS.escape(String(nxt))}"]`); if (g2) { const b = at(g2); if (Math.max(hi, b.bot) - Math.min(lo, b.top) + 2 * pad <= view) { lo = Math.min(lo, b.top); hi = Math.max(hi, b.bot); } } }
+  let top = sc.scrollTop;
+  if (lo - pad < top) top = lo - pad; else if (hi + pad > top + view) top = Math.min(lo - pad, hi + pad - view);
+  if (top !== sc.scrollTop) sc.scrollTop = Math.max(0, top); // 부드러운 이동은 일부 브라우저에서 멈춰서 바로 옮김
+}
+const FC = {}; // 흐름 번호 → {busy, data, err, folded:Set, selected}
+let openFlow = null;
+const fSent = {}; // 흐름 번호 → {ok, at, sending, err}
+async function openChart(id, rev) {
+  if (openFlow === id) { openFlow = null; render(); return; }
+  openFlow = id; const c = FC[id] = FC[id] && FC[id].rev === rev ? FC[id] : { rev, busy: true, folded: new Set(), selected: null }; render();
+  if (c.data || c.err) return;
+  try { const m = live ? await mcp() : null; const j = m ? await getJson(m, `전달메모/흐름/${id}/흐름도-${rev}.json`, "steps") : null; if (j) c.data = j; else c.err = "흐름도 파일을 읽지 못함"; }
+  catch (e) { c.err = String(e.message || e); }
+  c.busy = false; render();
+}
+function chartHtml(f) {
+  const c = FC[f.id]; if (!c) return "";
+  if (c.busy) return '<p class="small muted">흐름도를 읽는 중…</p>';
+  if (c.err) return `<p class="small red">${E(c.err)}</p>`;
+  const d = c.data, errs = (d.issues || []).filter((i) => i.level === "err"), warns = (d.issues || []).filter((i) => i.level !== "err");
+  const sel = c.selected != null ? (d.steps || []).find((s) => String(s.n) === String(c.selected)) : null;
+  return `<div class="fchart" data-fchart="${E(f.id)}"><p class="small"><b class="${errs.length ? "red" : ""}">끊긴 곳 ${errs.length}개</b> · 주의 ${warns.length}개 · 칸 ${(d.steps || []).length}개 <span class="muted">(묶음 띠를 누르면 접고 펴요, 칸을 누르면 그 칸 내용)</span></p>
+<div class="fscroll" style="overflow:auto;max-height:70vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#fff">${drawChart({ title: f.title, ...d }, { folded: c.folded, selected: c.selected })}</div>
+${sel ? `<div class="small" style="margin-top:6px"><b>${E(sel.n)}. ${E(sel.who)}</b> — ${E(sel.does)}<br>받는 것: ${E((sel.takes || []).join(", ") || "없음")} · 내는 것: ${E((sel.gives || []).map((g) => g.name + (g.shown ? "(보임)" : "")).join(", ") || "없음")}${fNav(d, sel)}</div>` : ""}
+${errs.length + warns.length ? `<ul class="small" style="margin:6px 0 0;padding-left:1.2em">${[...errs, ...warns].map((i) => `<li class="${i.level === "err" ? "red" : ""}">${i.step != null ? E(i.step) + "번: " : ""}${E(i.text)}</li>`).join("")}</ul>` : ""}</div>`;
+}
+function confirmHtml(f) {
+  const c = f.confirm, s = fSent[f.id];
+  const item = (i) => `<li>[${E(i.kind)}] ${E(i.text)}${i.quote ? ` <span class="muted">— "${E(i.quote)}"</span>` : ""}${i.quoteOk ? "" : ' <b class="red">근거 확인 안 됨</b>'}</li>`;
+  const list = (xs) => `<ul class="small" style="margin:4px 0 0;padding-left:1.2em">${(xs || []).map((x) => `<li>${E(x)}</li>`).join("") || "<li>(없음)</li>"}</ul>`;
+  return `<div class="rej" style="border-color:${c.same ? "#2e7d32" : "#c62828"}"><b>목적지 확인 — 성화 답을 기다림</b> <span class="small muted">(다른 AI가 대화만 보고 정리 / 계획서만 거꾸로 읽음 — 서로의 답을 모름)</span>
+<div class="small" style="margin-top:6px"><b>합의 목록</b></div><ul class="small" style="margin:4px 0 0;padding-left:1.2em">${(c.items || []).map(item).join("") || "<li>(없음)</li>"}</ul>${c.changed ? `<div class="small">바뀐 곳: ${E(c.changed)}</div>` : ""}
+<div class="grid" style="margin-top:6px"><div><b class="small">성화 말대로라면 끝나면 보일 장면</b>${list(c.scene)}</div><div><b class="small">총괄 계획서만 읽으면 보일 장면</b>${list(c.planScene)}</div></div>
+<div class="small" style="margin-top:6px"><b class="${c.same ? "" : "red"}">${c.same ? "다른 곳 없음" : "다른 곳 " + (c.diffs || []).length + "개"}</b>${c.same ? "" : list(c.diffs)}</div>
+${s && !s.err ? `<p class="small">${s.sending ? "보내는 중…" : `보냄 — '${s.ok ? "맞아" : "아니야"}' (${hm(s.at)})`}</p>` : `<div class="row" style="margin-top:6px"><button type="button" data-fok="${E(f.id)}">맞아</button><input id="fwhy-${E(f.id)}" placeholder="아니야면 이유(예: 대전이 아니라 서울)" style="flex:1;min-width:10em"><button type="button" data-fno="${E(f.id)}">아니야</button></div>${s && s.err ? `<p class="small red">${E(s.err)}</p>` : ""}`}</div>`;
+}
+async function sendConfirm(id, ok) {
+  const why = ok ? "" : mask(String((document.getElementById("fwhy-" + id) || {}).value || "").trim()).slice(0, 300);
+  if (!ok && !why) { fSent[id] = { err: "무엇이 다른지 이유 칸에 적어 주세요." }; render(); return; }
+  const at = kst(new Date()), mid = rid(""), text = `[확인] ${id} ${ok ? "맞아" : "아니야"}${why ? " " + why : ""}`;
+  fSent[id] = { ok, at, sending: true }; render();
+  try { if (!live) throw new Error("예시 자료라 보내지 않음");
+    await putOnce(`${P.talk}/${mid}.json`, { id: mid, text, sentAt: at, by: "성화(업무 흐름 확인 단추)" }, `총괄 대화: ${mid}`, G, "id");
+    pend.push({ id: mid, text, at }); store.set("ieumV2Pend", pend.slice(-20)); delete fSent[id].sending; }
+  catch (e) { fSent[id] = { err: `보내지 못함 — ${e.message || e}` }; }
+  render();
+}
+// 수정 목록 13번(12/22): 이음랩 자신의 흐름도 — 칸마다 근거(소스 파일:줄), 끊긴 곳·근거 없음은 빨갛게, 지금 어느 칸에 일이 있는지
+let selfOpen = false;
+function selfMapBox() {
+  const d = D.selfMap; if (!d) return "";
+  if (!FC._self) FC._self = { folded: new Set(), selected: null, data: d };
+  FC._self.data = d;
+  const c = FC._self, errs = (d.issues || []).filter((i) => i.level === "err"), here = d.here || {};
+  const hereList = Object.entries(here).sort((a, b) => a[0] - b[0]).map(([n, xs]) => { const s = (d.steps || []).find((x) => String(x.n) === n); return `<li>${E(n)}번 ${E(s ? s.who + " — " + s.does : "")}: ${xs.map((x) => `${E(x.title)}${x.state === "stop" ? ' <b class="red">멈춤</b>' : ""}`).join(", ")}</li>`; }).join("");
+  const sel = c.selected != null ? (d.steps || []).find((s) => String(s.n) === String(c.selected)) : null;
+  return `<section class="pn"><h3>이음랩 흐름도 <span class="muted small">이음랩 프로그램이 자기 소스로 확인 · ${hm(d.at)} · 칸 ${(d.steps || []).length}개 · <b class="${errs.length ? "red" : ""}">끊긴 곳 ${errs.length}개</b></span></h3>
+<div class="row small"><button type="button" id="selfmap" aria-expanded="${selfOpen}">${selfOpen ? "흐름도 닫기" : "흐름도 보기"}</button>${hereList ? `<span class="muted">지금 일이 있는 칸 ${Object.keys(here).length}곳</span>` : ""}</div>
+${errs.length ? `<ul class="small red" style="margin:6px 0 0;padding-left:1.2em">${errs.map((i) => `<li>${i.step != null ? E(i.step) + "번: " : ""}${E(i.text)}</li>`).join("")}</ul>` : ""}
+${selfOpen ? `<div class="fchart" data-fchart="_self"><div class="fscroll" style="overflow:auto;max-height:75vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#fff;margin-top:6px">${drawChart({ title: d.title, ...d }, { folded: c.folded, selected: c.selected })}</div>
+${sel ? `<div class="small" style="margin-top:6px"><b>${E(sel.n)}. ${E(sel.who)}</b> — ${E(sel.does)}<br>근거: ${(sel.found || sel.refs || []).map((r) => `${E(r.file)}${r.line ? ":" + E(r.line) : ""}`).join(", ") || "없음"}${fNav(d, sel)}</div>` : ""}
+${hereList ? `<div class="small" style="margin-top:6px"><b>지금 일이 있는 칸</b><ul style="margin:4px 0 0;padding-left:1.2em">${hereList}</ul></div>` : ""}</div>` : ""}</section>`;
+}
 function flowBox() {
-  const fl = (D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : [];
+  // 화면 비우기(12/22 수정 목록 12번): 비운 시각 전에 마지막으로 바뀐 흐름은 감춤(실제 흐름은 그대로)
+  const cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null;
+  const fl = ((D.flows && Array.isArray(D.flows.flows)) ? D.flows.flows : []).filter((f) => !(cutT && Date.parse(f.updated || f.at || 0) <= cutT));
   const one = (f) => { const st = f.state === "done" ? "완료" : f.state === "stop" ? "멈춤" : "진행 중", i = (f.step || 1) - 1;
     return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span></div>
 <div class="steps">${FLOW_STEPS.map((s, j) => `<span class="${f.state === "done" || j < i ? "done" : j === i ? "on" : ""}">${s}</span>`).join("")}</div>
 <div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
-${f.state === "stop" ? `<div class="rej" role="alert"><b>멈춤</b><div>${E(f.why || "이유 없음")}</div></div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}</div>`; };
+${f.state === "stop" ? `<div class="rej" role="alert"><b>멈춤</b><div>${E(f.why || "이유 없음")}</div></div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
+${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} 성화 '맞아')</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
+${f.chart ? `<div class="row small" style="margin-top:4px"><button type="button" data-fchart-open="${E(f.id)}" data-rev="${E(f.chart)}" aria-expanded="${openFlow === f.id}">${openFlow === f.id ? "흐름도 닫기" : `흐름도 보기(계획서 ${E(f.chart)}판)`}</button></div>${openFlow === f.id ? chartHtml(f) : ""}` : ""}</div>`; };
   return `<section class="pn"><h3>업무 흐름 <span class="muted small">이음랩 프로그램이 단계마다 넘김 · ${fl.length}건${D.flows ? " · " + hm(D.flows.at) : ""}</span></h3>${fl.map(one).join("") || '<p class="muted">아직 업무 흐름이 없어요(총괄에게 지시하면 계획서부터 생겨요).</p>'}</section>`;
 }
 // 수정 목록 6번: 비서실 브리핑 칸 — Gemini가 관리 프로그램 요약만 읽고 쓴 세 칸(막힌 것·정할 것·오늘 바뀐 것). 화면은 보여 주기만
 function briefBox() {
-  const b = D.brief;
+  const b0 = D.brief, cutT = D.cut && !showCut ? Date.parse(D.cut.at) : null;
+  const b = b0 && cutT && Date.parse(b0.at || 0) <= cutT ? null : b0; // 12/22 수정 목록 12번: 화면을 비운 뒤에는 그 전 브리핑을 감춤
   if (!b) return `<section class="pn"><h3>비서 브리핑 <span class="muted small">Gemini</span></h3><p class="muted">아직 브리핑이 없어요(대화 감시가 카드 요약이 바뀌면 만들어요).</p></section>`;
   const head = `<h3>비서 브리핑 <span class="muted small">${E(b.model || "Gemini")} · ${hm(b.at)} · 요약 ${hm(b.snapAt)} 기준</span></h3><p class="small muted" style="margin:4px 0 0">${E(b.읽기전용 || "읽기 전용")}</p>`;
   if (!b.ok) return `<section class="pn">${head}<p class="small red" role="alert">만들지 못함 — ${E(b.why || "확인 안 됨")}</p></section>`;
@@ -736,7 +948,7 @@ function hqStops(r) { // 관리 프로그램 요약(D.all.거부)만 읽음 — 
 }
 function vHq() {
   const { rows, rest } = hqGroups(D.all), turnHq = (D.all.cards || []).filter((c) => c.bucket === "총괄 차례");
-  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>${flowBox()}
+  return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>${flowBox()}${selfMapBox()}
 <section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
     return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
 <div class="steps">${STEPS.map((s, j) => `<span class="${j === i ? "on" : j < i ? "done" : ""}">${s}</span>`).join("")}</div>
@@ -1288,7 +1500,9 @@ function keep() {
   const sel = ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection] : null;
   const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
   const px = window.scrollX, py = window.scrollY;
+  const fsc = [...doc.querySelectorAll("[data-fchart] .fscroll")].map((s) => [s.closest("[data-fchart]").dataset.fchart, s.scrollTop, s.scrollLeft]);
   return () => {
+    for (const [id, t2, l2] of fsc) { const b = [...doc.querySelectorAll("[data-fchart]")].find((x) => x.dataset.fchart === id), s = b && b.querySelector(".fscroll"); if (s) { s.scrollTop = t2; s.scrollLeft = l2; } }
     const ta2 = doc.getElementById("msg"), ms2 = doc.getElementById("msgs");
     if (ta2 && draft != null) {
       ta2.value = draft;
@@ -1414,6 +1628,19 @@ async function send(ev) {
     const cur = document.getElementById("msg"); if (cur && cur.value === raw) cur.value = ""; sending = false; toBottom = true; render();
   } catch (e) { sending = false; const b2 = document.getElementById("sfb"), n2 = document.getElementById("sfn"); if (b2) b2.disabled = false; if (n2) n2.textContent = `보내지 못함 — ${e.message || e}. 글${pk ? "과 파일" : ""}은 그대로 있어요. 다시 보내도 두 번 가지 않아요.`; }
 }
+document.addEventListener("click", (e) => { // 흐름도 안: 묶음 띠 → 접기·펴기, 칸 → 그 칸 내용
+  const box = e.target.closest && e.target.closest("[data-fchart]"); if (!box) return;
+  const c = FC[box.dataset.fchart]; if (!c) return;
+  const g = e.target.closest("[data-group]"), st = e.target.closest("[data-step]");
+  if (g) { const k = g.dataset.group; if (c.folded.has(k)) c.folded.delete(k); else c.folded.add(k); render(); }
+  else if (st || e.target.closest("[data-fgo]")) {
+    const go = e.target.closest("[data-fgo]"), n = go ? go.dataset.fgo : st.dataset.step;
+    c.selected = !go && c.selected === n ? null : n;
+    const d = c.data || {}, s = (d.steps || []).find((x) => String(x.n) === String(n));
+    c.nextOf = s ? (s.next || []).filter((x) => Number(x) > Number(n)) : [];
+    render(); fShow(box.dataset.fchart);
+  }
+});
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.open) { const n = Number(t.dataset.open); openCard = openCard === n ? null : n; render(); }
@@ -1425,6 +1652,10 @@ document.addEventListener("click", (e) => {
   }
   else if (t.id === "cutb") { if (cutArm && Date.now() - cutArm < 8000) cutCards(); else { cutArm = Date.now(); render(); } }
   else if (t.id === "cuts") { showCut = !showCut; render(); }
+  else if (t.dataset.fchartOpen) openChart(t.dataset.fchartOpen, t.dataset.rev);
+  else if (t.id === "selfmap") { selfOpen = !selfOpen; render(); }
+  else if (t.dataset.fok) { t.disabled = true; sendConfirm(t.dataset.fok, true); }
+  else if (t.dataset.fno) { t.disabled = true; sendConfirm(t.dataset.fno, false); }
   else if (t.dataset.ok) { t.disabled = true; act(Number(t.dataset.ok), "ok"); }
   else if (t.dataset.fix) { t.disabled = true; act(Number(t.dataset.fix), "fix"); }
   else if (t.dataset.act) { t.disabled = true; act(Number(t.dataset.card), t.dataset.act); } // 수정 목록 4번
@@ -1483,6 +1714,22 @@ function enterRoom() { const id = (location.hash || "").slice(1); if (roomOf(id)
 D = sample(); note("예시 자료(지어낸 카드) — 연결 확인 중"); render();
 refresh();
 const tick = setInterval(() => { if (live) refresh(); }, 60000);
+// 12/23(성화 "총괄하고 실시간 대화"): 답을 기다리는 동안만 2초마다 대화 파일 하나(최근.json)만 읽어 바로 보여 준다(전체 새로 읽기는 60초 그대로)
+let chatBusy = false;
+function chatWaiting() {
+  if (!live || !D) return false;
+  const ts = D.turns || [], fresh = (at) => Date.now() - Date.parse(at || 0) < 10 * 60000;
+  return pend.some((p) => fresh(p.at) && !ts.some((t) => t.id === p.id && t.status !== "답하는 중")) || ts.some((t) => t && t.kind === "말" && t.status === "답하는 중" && fresh(t.receivedAt || t.at));
+}
+async function chatPoll() {
+  if (chatBusy || busy || document.hidden || !chatWaiting()) return;
+  chatBusy = true;
+  try {
+    const m = await mcp(), rec = m ? await getJson(m, P.recent, "turns") : null;
+    if (rec && live && D && !busy && JSON.stringify(rec.turns) !== JSON.stringify(D.turns)) { D.turns = rec.turns; toBottom = true; render(); }
+  } catch (e) {} finally { chatBusy = false; }
+}
+setInterval(chatPoll, 2000);
 }
 </script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
