@@ -246,8 +246,9 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "nul
 let D = null, live = false, showHidden = false, openCard = null, busy = false, sending = false;
 let curV = "bldg", rcutArm = 0; // 12/23 방별 비우기(성화 "총괄만..혹은 개발만.. 내가 원하는 부서만 백지"): 숨김 폴더의 _방비움-<방>-<시각>.json — 그 방을 볼 때만 화면 비우기와 같이 거른다
 const RCUT_RE = /^_방비움-([a-z]{2,10})-(\d{8}-\d{6})\.json$/;
-const NO_RCUT = new Set(["bldg", "pcsync", "ai"]);
+const NO_RCUT = new Set(["bldg", "pcsync", "ai", "arch"]);
 function CUT() { // 지금 보는 방에 적용할 비움 = 전체 비움과 이 방 비움을 합친 것(늦은 시각, 카드 회차는 큰 쪽)
+  if (curV === "arch") return null; // 12/24(성화 "자료 보관실은 백지 상태가 아닌 현재 자료실 상태로 유지"): 자료 보관실은 전체 비움·방 비움 모두 듣지 않음
   const a = D && D.cut, b = D && D.rcuts && D.rcuts[curV];
   if (!a || !b) return b ? { ...b, room: true } : a || null;
   const cards = { ...a.cards }; for (const [k, n] of Object.entries(b.cards)) cards[k] = Math.max(cards[k] || 0, n);
@@ -913,6 +914,16 @@ function bkList(bk) {
   const help = `<p class="small muted" style="margin:4px 0 0">${bk === "내가 볼 것" ? "확인할 카드: '확인할 것'을 보고 <b>확인 끝</b>(완료로) 또는 <b>고칠 것 있음</b>(적은 말이 남은 항목이 되어 총괄에게 감). 답할 카드: 한 줄 답과 함께 <b>승인·반려</b>(총괄 차례로 넘어감). " : ""}그 밖의 카드: <b>끝내기</b>(멈춤으로 닫음) · <b>보류</b>(홀딩) · <b>다시 진행</b>(대기로) · <b>총괄에게 맡기기</b>(메모와 함께 총괄 대화로 보냄).</p>`;
   return `<section id="bkl" class="pn" style="margin-top:12px"><h3>${E(bk)} <span class="muted small">${cs.length}장</span></h3>${help}${cs.map((c) => actRow(c)).join("") || `<p class="muted">카드 없음</p>`}</section>`;
 }
+// 12/24(성화 "회의록을 대표실에서 바로 확인"): 끝난 업무의 결과물을 대표실 카드·총괄 보고 알림에서 바로 여는 단추(회의록이 맨 앞) + GitHub 링크
+function flowOuts(f) {
+  if (!f || f.state !== "done") return "";
+  const outs = (f.outputs || []).slice().sort((a, b) => (/회의록/.test(b) ? 1 : 0) - (/회의록/.test(a) ? 1 : 0)).slice(0, 6);
+  const fs = [...outs.map((o) => [o.replace(/^산출물\//, ""), o]), ["총괄 완료 보고", "보고.md"]];
+  const gh = (n) => `https://github.com/a72815799-art/claude-settings/blob/master/${flowPath(f, n).split("/").map(encodeURIComponent).join("/")}`;
+  return `<div class="row small" style="margin-top:4px"><span class="muted">결과물</span>${fs.map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}${outs[0] ? `<a href="${E(gh(outs[0]))}" target="_blank" rel="noopener noreferrer">GitHub에서 열기</a>` : ""}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}`;
+}
+const flowOfCard = (card) => flowsNow().find((f) => f.card != null && String(f.card) === String(card) && f.state === "done");
+const flowOfReport = (text) => { const m = /^총괄 보고 — ([^\n]+)/.exec(String(text || "")); return m ? flowsNow().filter((f) => f.state === "done" && f.title === m[1].trim()).pop() : null; };
 function rejOf(st) { if (!st || !st.id) return null; const r = [...(D.all.거부 || []), ...((cardOf(st.card) || {}).rejects || [])].find((x) => x && x.id === st.id); return r ? r.why : null; }
 function actRow(c) {
   const k = `${c.card}:${c.v}`, done = sent[k], confirm = c.end === "성화 확인 필요", ask = /^성화 답 필요/.test(plainW(c.status));
@@ -924,7 +935,7 @@ function actRow(c) {
     : ask ? ["승인", "반려", "나중에"].map((ch) => `<button type="button" data-dec="${E(c.card)}" data-ch="${ch}" ${dis}>${ch}</button>`).join("")
     : Object.entries(ACTS).filter(([kk]) => !(kk === "hold" && c.bucket === "홀딩") && !(kk === "end" && c.end)).map(([kk, a]) => `<button type="button" data-act="${kk}" data-card="${E(c.card)}" ${dis}>${a.label}</button>`).join(""); // 수정 목록 4번: 모든 카드에 판정 단추
   const state = done ? (why ? `<p class="small red" role="alert">관리 프로그램이 받지 않음 — ${E(why)}</p>` : done.err ? `<p class="small red" role="alert">${E(done.err)}</p>` : `<p class="small">${E(done.choice)} ${done.sending ? "보내는 중…" : `보냄(${hm(done.at)}) — 1~2분 안에 카드에 반영돼요.`}</p>`) : "";
-  return cardRow(c, `${look}${btns ? `${box}<div class="row">${btns}</div>` : ""}${state}`);
+  return cardRow(c, `${look}${flowOuts(flowOfCard(c.card))}${btns ? `${box}<div class="row">${btns}</div>` : ""}${state}`);
 }
 function decRow(c) {
   const d = c.decide || {}, done = sent[`${c.card}:${c.v}`], open = openCard === c.card;
@@ -949,7 +960,7 @@ function chat() {
   const memoBtn = (t) => { const st = memoState[t.id] || {}, done = memoDone(t.id); return `<button type="button" data-memo="${E(t.id)}" ${done || st.sending ? "disabled" : ""}>${done ? "비서에게 넘김" : st.sending ? "넘기는 중…" : "비서에게"}</button>`; };
   const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
   const item = (t) => { const hid = hiddenTurn(t), btn = hid ? (okHideId(t.id) ? `<button type="button" data-unhide="${E(t.id)}">다시 보이기</button>` : "") : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
-    return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div></div>`
+    return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div>${hid ? "" : flowOuts(flowOfReport(t.text))}</div>`
     : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
   return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">${clrArm ? "정말 비울까요? 한 번 더 누르세요" : "대화 비우기"}</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
 <p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남고, 숨긴 것 보기에서 하나씩 다시 보이게 할 수 있어요.</p>
