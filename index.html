@@ -359,19 +359,21 @@ async function load() {
   const memos = await loadMemos(m);
   const brief = await getJson(m, BRIEF, "snapHash"); // 수정 목록 6번: 비서실 Gemini 브리핑(읽기 전용)
   const flows = await getJson(m, FLOW_LIST, "flows");
+  const secChat = await getJson(m, SEC_CHAT, "turns"), secItems = await getJson(m, SEC_ITEMS, "items"); // 수정 목록 46번: 비서실 Gemini 대화·매일 브리핑 항목
   const selfMap = await getJson(m, "전달메모/흐름/_이음랩흐름.json", "steps"); // 수정 목록 13번: 이음랩 자신의 흐름도(대화 감시가 소스로 확인해 올림) // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
   const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
   const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
   const rlast = {}; for (const n of hl) { const x = n.match(RCUT_RE); if (x && (!rlast[x[1]] || n > rlast[x[1]])) rlast[x[1]] = n; } // 방마다 가장 늦은 것 하나
   const rcuts = {}; await Promise.all(Object.entries(rlast).map(async ([room, n]) => { const c = cutOf(await getJson(m, `${P.hide}/${n}`, "cards")); if (c) rcuts[room] = c; }));
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
-  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, rcuts, flows, brief, selfMap };
+  return { all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, rcuts, flows, brief, selfMap, secChat, secItems };
 }
 // ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
 // 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
 // 그 뒤 새로 생기거나 바뀐(회차가 오른) 카드만 보인다. 카드 파일·작업대장·상태는 건드리지 않는다.
 const CUT_RE = /^_카드비움-\d{8}-\d{6}\.json$/;
 const BRIEF = "전달메모/비서/브리핑.json";
+const SEC_CHAT = "전달메모/비서/대화.json", SEC_ITEMS = "전달메모/비서/브리핑항목.json", SEC_TALK = "전달메모/비서/말";
 // 수정 목록 10·11번(12/22): 업무 흐름 — 성화 지시 → 총괄 계획서 → Astra → 팀 선정 → 팀 → 품질팀 → 총괄 점검 → 완료·보고. 넘기기는 이음랩 프로그램이 함(화면은 보여 주기만)
 const FLOW_LIST = "전달메모/흐름/_목록.json";
 const FLOW_STEPS = ["지시", "계획서", "Astra", "검증", "일감", "팀 선정", "팀 지시", "팀 작업", "품질 요청", "품질 검증", "점검 요청", "최종 완료", "보고"];
@@ -1023,6 +1025,64 @@ async function openAtt(p) {
   } catch (e) { opened[p] = { err: `열지 못함 — ${e.message || e}` }; }
   render();
 }
+// ---- 수정 목록 46번(성화 12/24 "비서실에 제미나이하고 대화 할 수 있는 창"): 비서(Gemini)와 대화 · 매일 브리핑 항목 · 캘린더 ----
+// 화면은 말 파일 하나를 올리고 대화 파일을 보여 주기만 한다. 답·조회·항목 저장은 PC의 이음랩 프로그램과 Gemini가 한다.
+const secPend = store.get("ieumV2SecPend") || [];
+let secSending = false, secErr = "";
+function secBox() {
+  const c = D.secChat, it = D.secItems, cutT = cutMs();
+  const turns = ((c && c.turns) || []).filter((t) => !(cutT && Date.parse(t.at || 0) <= cutT));
+  const mine = secPend.filter((p) => !((c && c.turns) || []).some((t) => t.id === p.id) && Date.now() - Date.parse(p.at || 0) < 30 * 60000 && !(cutT && Date.parse(p.at || 0) <= cutT));
+  const last = ((c && c.turns) || []).slice(-1)[0];
+  const calOk = last && /일정 \d+건 읽음/.test(last.calendar || "");
+  const one = (t) => `<div class="m${t.kind === "브리핑" ? " al" : ""}"><div class="meta"><span>${hm(t.at)} · ${t.kind === "브리핑" ? "매일 브리핑" : "비서 답"} · ${E(t.model || "Gemini")}${t.searched ? " · 조회함" : ""}</span></div>${t.user ? `<div class="u">${E(t.user)}</div>` : ""}<div class="a md${t.ok === false ? " red" : ""}">${mdHtml(t.answer || "")}</div>${t.saved ? `<div class="small" style="margin-top:4px"><b>저장</b> ${E(t.saved)}</div>` : ""}${(t.sources || []).length ? `<div class="small muted">조회: ${E(t.sources.join(" · "))}</div>` : ""}${t.note ? `<div class="small muted">${E(t.note)}</div>` : ""}</div>`;
+  const items = it && Array.isArray(it.items) ? it.items : [];
+  return `<section class="pn"><h3>비서에게 말하기 <span class="muted small">Gemini · 읽고 답하기만(카드·일정을 바꾸지 않음)</span></h3>
+<p class="small muted" style="margin:4px 0 0">날씨·환율·유가 같은 시세·뉴스 제목은 이음랩 프로그램이 가져와 Gemini가 정리해요. "내일부터 환율도 보고해, 엔화는 빼고"처럼 말하면 매일 브리핑 항목이 바뀌어요.</p>
+<div class="row small" style="margin-top:6px"><b>매일 브리핑(${E((it && it.time) || "07:00")})</b>${items.length ? items.map((x) => `<span class="tag">${E(x)}</span>`).join("") : `<span class="muted">항목 없음</span>`}<span class="muted">· 캘린더 ${last ? (calOk ? "연결됨" : "연결 안 됨") : "확인 전"}</span></div>
+<div class="msgs" id="smsgs" style="margin-top:8px">${turns.map(one).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 비서가 답하는 중</span></div><div class="u">${E(p.text)}</div></div>`).join("")}</div>
+<form id="ssf" style="margin-top:10px"><label for="smsg" class="small muted">비서에게 할 말(1000자까지)</label><textarea id="smsg" maxlength="1000" style="min-height:64px" placeholder="예: 오늘 일정 알려줘 / 지금 서울 날씨 / 내일부터 유가도 브리핑에 넣어줘"></textarea>
+<div class="row"><button type="submit" id="ssfb" ${secSending ? "disabled" : ""}>${secSending ? "보내는 중…" : "비서에게 보내기"}</button><span class="small ${secErr ? "red" : "muted"}" id="ssfn" ${secErr ? 'role="alert"' : ""}>${E(secErr || "답은 보통 5~20초 걸려요.")}</span></div></form></section>`;
+}
+async function sendSec(ev) {
+  ev.preventDefault();
+  const ta = document.getElementById("smsg"), raw = ta ? ta.value : "", text = mask(raw.trim()).slice(0, 1000);
+  if (secSending) return;
+  if (!text) { secErr = "보낼 말을 적어 주세요."; render(); return; }
+  if (!live) { secErr = "예시 자료라 보내지 않아요."; render(); return; }
+  secSending = true; secErr = ""; render();
+  const at = kst(new Date()), id = rid("");
+  try {
+    await putOnce(`${SEC_TALK}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)" }, `비서 대화: ${id}`, G, "id");
+    secPend.push({ id, text, at }); store.set("ieumV2SecPend", secPend.slice(-20));
+    const cur = document.getElementById("smsg"); if (cur && cur.value === raw) cur.value = "";
+    secBottom = true;
+  } catch (e) { secErr = `보내지 못했어요 — ${String((e && e.message) || e).slice(0, 120)}`; }
+  secSending = false; render();
+}
+let secBottom = false, secBusy = false;
+function keepSec() { // 다시 그려도 비서 대화 입력 칸(글·포커스)과 스크롤을 그대로
+  const ta = document.getElementById("smsg"), ms = document.getElementById("smsgs");
+  const draft = ta ? ta.value : null, focused = !!ta && document.activeElement === ta, sel = ta ? [ta.selectionStart, ta.selectionEnd] : null;
+  const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
+  return () => {
+    const ta2 = document.getElementById("smsg"), ms2 = document.getElementById("smsgs");
+    if (ta2 && draft != null) { ta2.value = draft; if (focused) { try { ta2.focus({ preventScroll: true }); ta2.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+    if (ms2) ms2.scrollTop = secBottom || atEnd ? ms2.scrollHeight : top;
+    secBottom = false;
+  };
+}
+async function secPoll() { // 답을 기다리는 동안만 2초마다 대화 파일 하나만 읽음
+  if (secBusy || busy || document.hidden || !live || !D) return;
+  const ts = (D.secChat && D.secChat.turns) || [];
+  if (!secPend.some((p) => Date.now() - Date.parse(p.at || 0) < 5 * 60000 && !ts.some((t) => t.id === p.id))) return;
+  secBusy = true;
+  try {
+    const m = await mcp(), c = m ? await getJson(m, SEC_CHAT, "turns") : null;
+    if (c && live && D && !busy && JSON.stringify(c.turns) !== JSON.stringify(ts)) { D.secChat = c; const it = await getJson(m, SEC_ITEMS, "items"); if (it) D.secItems = it; secBottom = true; render(); }
+  } catch (e) {} finally { secBusy = false; }
+}
+setInterval(secPoll, 2000);
 function vSec() {
   const s = D.all.비서실 || {}, list = (xs) => (xs || []).map(cardOf).filter(Boolean);
   const box = (t, xs, empty) => `<section class="pn"><h3>${t} <span class="muted small">${list(xs).length}건</span></h3>${list(xs).map((c) => cardRow(c)).join("") || `<p class="muted">${empty}</p>`}</section>`;
@@ -1030,6 +1090,7 @@ function vSec() {
   const col = (st) => st === "정상" || st === "실행 중" ? "var(--grn)" : st === "사용 안 함" ? "var(--red)" : "var(--mu)";
   const dw = (D.pcs || []).map((p) => `${E(p.pc)}: 접속 ${hm(p.lastSeen)}${p.devWatchAt ? ` · 개발 감시 ${hm(p.devWatchAt)}` : ""}${p.boardAt ? ` · 관리 ${hm(p.boardAt)}` : ""}`);
   return `<section><h2>비서실</h2><p class="muted" style="margin:4px 0 0">오늘 안에 정할 것과 예약 업무를 챙겨요. 아래 목록은 카드와 PC 기록으로 프로그램이 고르고, 맨 위 브리핑은 Gemini가 그 요약만 읽고 써요(카드를 바꾸지 않음).</p></section>
+${secBox()}
 ${briefBox()}
 <div class="grid">${box("오늘 기한", s.오늘, "오늘 기한인 카드 없음")}${box("기한 지남", s.지남, "기한 지난 카드 없음")}${box("성화 답 필요", s.성화답, "답할 카드 없음")}${box("기한을 못 읽음", s.못읽음, "없음")}</div>
 ${memoBox()}
@@ -1642,11 +1703,11 @@ function render() {
   const box = document.getElementById("v");
   if (!D) { box.innerHTML = `<p class="muted">자료를 읽는 중…</p>`; return; }
   if (composing) { redrawLater = true; return; } // 한글 조합 중에는 입력 칸을 갈아 끼우지 않음 — 조합이 끝나면 그린다
-  const back = keep();
+  const back = keep(), backSec = keepSec();
   if (!D.raw) D.raw = D.all; // 새로 읽은 자료(원본) — 화면 비우기는 보이는 것만 거름
   curV = v; D.all = showCut ? D.raw : cutView(D.raw, CUT());
   box.innerHTML = cutBanner() + (VIEWS[v] ? VIEWS[v]() : vShelf(v));
-  back(); upCnt();
+  back(); backSec(); upCnt();
 }
 // 다시 그려도 대화 목록 스크롤·입력 칸(글·커서·포커스)·페이지 스크롤을 그대로 둔다(카드 74).
 // 맨 아래를 보고 있었거나, 처음 열었거나, 방금 보냈으면 맨 아래로. 위로 올려 읽는 중이면 그 자리.
@@ -1837,7 +1898,7 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.psbase) psPick(t.dataset.psbase);
   else if (t.id === "pssync") psSync();
 });
-document.addEventListener("submit", (e) => { if (e.target.id === "sf") send(e); });
+document.addEventListener("submit", (e) => { if (e.target.id === "sf") send(e); else if (e.target.id === "ssf") sendSec(e); });
 function upCnt() { const ta = document.getElementById("msg"), c = document.getElementById("cnt"); if (ta && c) c.textContent = `${ta.value.length} / ${MAXLEN}`; }
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "msg") upCnt(); });
 // 카드 75: 파일 고르기 — 받지 않는 종류·한도 넘음은 고를 때 바로 알리고 붙이지 않는다
@@ -1858,7 +1919,7 @@ document.addEventListener("keydown", (e) => {
   submitChat();
 });
 let composing = false, redrawLater = false;
-const typing = (el) => !!el && (el.id === "msg" || !!(el.dataset && el.dataset.fx));
+const typing = (el) => !!el && (el.id === "msg" || el.id === "smsg" || !!(el.dataset && el.dataset.fx));
 document.addEventListener("input", (e) => { const x = e.target; if (x && x.dataset && x.dataset.fx) { drafts[x.dataset.fx] = x.value; const s = sent[`${x.dataset.fx}:${(cardOf(Number(x.dataset.fx)) || {}).v}`]; if (s && s.err) delete sent[`${x.dataset.fx}:${(cardOf(Number(x.dataset.fx)) || {}).v}`]; } });
 document.addEventListener("compositionstart", (e) => { if (typing(e.target)) composing = true; });
 document.addEventListener("compositionend", (e) => {
