@@ -652,7 +652,7 @@ function flowBox() {
   const cutT = CUT() && !showCut ? Date.parse(CUT().at) : null;
   const fl = flowsNow();
   const one = (f) => { const st = f.state === "done" ? "완료" : f.state === "stop" ? "멈춤" : "진행 중", i = (f.step || 1) - 1;
-    return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span></div>
+    return `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)}${f.card ? " · 카드 " + E(f.card) : ""}</span><span style="margin-left:auto">${delBtn("업무", f.id, ((D && D.flowHide) || []).includes(f.id))}</span></div>
 <div class="steps">${FLOW_STEPS.map((s, j) => `<span class="${f.state === "done" || j < i ? "done" : j === i ? "on" : ""}${skipOf(f, j) ? " skip" : ""}"${skipOf(f, j) ? ' title="성화가 건너뛰기로 함"' : ""}>${s}</span>`).join("")}</div>
 <div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
 ${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b><div>${E(f.why || "이유 없음")}</div>${f.back ? `<div class="small" style="margin-top:4px;white-space:pre-wrap"><b>무엇이 달랐나(${E(f.back.n)}번째 되돌림)</b>\n${E(f.back.text || f.back.why)}</div>` : ""}${f.closed ? "" : ownBtns(f)}</div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
@@ -1239,7 +1239,7 @@ function vHq() {
   const { rows, rest } = hqGroups(D.all), turnHq = (D.all.cards || []).filter((c) => c.bucket === "총괄 차례");
   return `<section><h2>총괄</h2><p class="muted" style="margin:4px 0 0">내가 지시해서 부서가 일하는 것만 보여요: 받음 → 부서에 나눔 → 진행 중 → 결과 보고. 지시를 받았지만 대기·거부로 멈춘 것은 '받음'에 두고, 거부된 이유를 빨간 줄로 보여요.</p></section>${flowBox()}${selfMapBox()}
 <section class="pn">${rows.map((r) => { const c = r.card, i = STEPS.indexOf(r.step), what = plainW(c.what);
-    return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span></div>
+    return `<div class="cd hq"><div class="h"><span class="n">카드 ${E(c.card)}</span><span>${E(what.length > 100 ? what.slice(0, 100) + "…" : what)}</span><span style="margin-left:auto">${delBtn("카드", String(c.card), Object.prototype.hasOwnProperty.call((D && D.cardHide) || {}, String(c.card)))}</span></div>
 <div class="steps">${STEPS.map((s, j) => `<span class="${j === i ? "on" : j < i ? "done" : ""}">${s}</span>`).join("")}</div>
 <div class="row small"><span class="tag${r.step === "결과 보고" ? "" : " b"}">${E(c.status)}</span><span class="muted">갱신 ${E(c.updated || "-")}</span></div>${hqStops(r)}
 <div class="small"><span class="muted">지시 ${hm(r.order.at)} ·</span> <span style="overflow-wrap:anywhere;white-space:pre-wrap">${E(r.order.text)}</span></div>
