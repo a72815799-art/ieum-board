@@ -1064,14 +1064,16 @@ function bkList(bk) {
 }
 // 12/24(성화 "회의록을 대표실에서 바로 확인"): 끝난 업무의 결과물을 대표실 카드·총괄 보고 알림에서 바로 여는 단추(회의록이 맨 앞) + GitHub 링크
 function flowOuts(f) {
-  if (!f || f.state !== "done") return "";
+  // 수정 목록 62번-1: 끝나지 않았어도 팀 결과물이 나왔으면(검증 중) 먼저 보여 준다
+  const early = f && f.state === "run" && f.step >= 9 && (f.outputs || []).length;
+  if (!f || (f.state !== "done" && !early)) return "";
   // 수정 목록 61번: 이음랩 프로그램이 양식을 입힌 문서(산출물/문서/ 의 PDF·보기용 HTML)가 맨 앞
   const outRank = (o) => (/^산출물\/문서\/.*\.pdf$/i.test(o) ? 0 : /^산출물\/문서\//.test(o) ? 1 : /회의록/.test(o) ? 2 : 3);
   const outName = (o) => (/^산출물\/문서\/.*\.pdf$/i.test(o) ? "📄 " + o.split("/").pop() + " (PDF)" : /^산출물\/문서\/.*\.html$/i.test(o) ? "📄 " + o.split("/").pop().replace(/\.html$/i, "") + " (문서로 보기)" : o.replace(/^산출물\//, ""));
   const outs = (f.outputs || []).slice().sort((a, b) => outRank(a) - outRank(b)).slice(0, 6);
   const fs = [...outs.map((o) => [outName(o), o]), ["총괄 완료 보고", "보고.md"]];
   const gh = (n) => `https://github.com/a72815799-art/claude-settings/blob/master/${flowPath(f, n).split("/").map(encodeURIComponent).join("/")}`;
-  return `<div class="row small" style="margin-top:4px"><span class="muted">결과물</span>${fs.map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}${outs[0] ? `<a href="${E(gh(outs[0]))}" target="_blank" rel="noopener noreferrer">GitHub에서 열기</a>` : ""}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}${blogBtn(f)}`;
+  return `<div class="row small" style="margin-top:4px"><span class="muted">${early ? "결과물(검증 중 — 바뀔 수 있음)" : "결과물"}</span>${(early ? fs.slice(0, -1) : fs).map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}${outs[0] ? `<a href="${E(gh(outs[0]))}" target="_blank" rel="noopener noreferrer">GitHub에서 열기</a>` : ""}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}${blogBtn(f)}`;
 }
 // 수정 목록 48번(성화 12/24 "대화창은 자주 비우기를 하다보니 산출물 보기가 힘들어..산출물은 다른 창에 … 모아서 관리하고, 개별로 삭제 기능도"):
 // 대표실 '산출물 모음' — 끝난 업무의 결과물을 한곳에. 화면 비우기·방 비우기를 듣지 않는다. '지우기'는 이 목록에서만 빼는 표시 파일 하나(숨김 폴더)를 남길 뿐, 실제 파일은 그대로.
