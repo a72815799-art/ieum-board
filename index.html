@@ -640,12 +640,29 @@ async function sendOwn(id, cmd) {
   const kind = cmd.startsWith("건너뜀") ? "건너뜀" : "흐름", rest = cmd.startsWith("건너뜀") ? cmd.slice(4).trim() : cmd + (why ? " " + why : "");
   const at = kst(new Date()), mid = rid(""), text = `[${kind}] ${id} ${rest}`;
   if (cmd === "끝냄" && !(oSent[id] && oSent[id].arm && Date.now() - oSent[id].arm < 8000)) { oSent[id] = { arm: Date.now(), err: "한 번 더 누르면 이 업무를 끝내요(더 진행하지 않음)." }; render(); return; }
+  if (/^반영/.test(cmd) && !(oSent[id] && oSent[id].arm && Date.now() - oSent[id].arm < 8000)) { oSent[id] = { arm: Date.now(), err: "한 번 더 누르면 원본 프로그램에 넣어요(바꾸기 전 파일은 작업 폴더에 남겨요)." }; render(); return; }
   oSent[id] = { label: text, at, sending: true }; render();
   try { if (!live) throw new Error("예시 자료라 보내지 않음");
     await putOnce(`${P.talk}/${mid}.json`, { id: mid, text, sentAt: at, by: "성화(업무 흐름 단추)" }, `총괄 대화: ${mid}`, G, "id");
     pend.push({ id: mid, text, at }); store.set("ieumV2Pend", pend.slice(-20)); delete oSent[id].sending; }
   catch (e) { oSent[id] = { err: `보내지 못함 — ${e.message || e}` }; }
   render();
+}
+// 12/26(성화 "개발 진척이 잘 안 되는 문제 해결해"): 성화 답을 기다리느라 서 있는 업무를 대표실 맨 위에 — 답하기 전에는 진행되지 않음
+function waitBar() {
+  const w = flowsNow().filter((f) => f.state === "run" ? !!f.confirm : f.state === "stop" && !f.closed);
+  if (!w.length) return "";
+  const one = (f) => `<div class="cd hq"><div class="h"><span class="n">${E(f.dept || "-")}</span><span>${E(f.title || "")}</span><span class="muted small">${E(f.id)} · ${hm(f.updated)}부터 기다림</span></div>${f.confirm ? confirmHtml(f) : `<div class="rej" role="alert"><b>멈춤</b><div>${E(f.why || "이유 없음")}</div>${ownBtns(f)}</div>`}</div>`;
+  return `<section class="pn" role="alert" style="border:2px solid #c62828"><h3 class="red">내 답을 기다리는 업무 ${w.length}건 <span class="muted small">답하기 전에는 이 업무가 진행되지 않아요</span></h3>${w.map(one).join("")}</section>`;
+}
+function leftHtml(f) { return (f.left || []).length ? `<div class="small red"><b>통과 못 하고 넘긴 것 ${f.left.length}개</b> <span class="muted">(멈추지 않고 진행 — 완료 보고 맨 위에 적혀요)</span><ul style="margin:4px 0 0;padding-left:1.2em">${f.left.map((l) => `<li>${E(l.label)}: ${E(l.why)}</li>`).join("")}</ul></div>` : ""; }
+// 사본에서 만든 개발 업무: 끝난 뒤 성화가 누르면 이음랩 프로그램이 원본에 넣음(AI 없음, 바꾸기 전 파일은 남김)
+function applyHtml(f) {
+  const a = f.apply; if (!a) return "";
+  if (a.state === "bad") return `<div class="small red">원본 반영 목록을 읽지 못함 — ${E(a.note || "")}</div>`;
+  if (f.state !== "done") return `<div class="small muted">사본에서 만드는 중 — 끝나면 '원본에 반영' 단추가 생겨요(파일 ${E(a.n)}개)</div>`;
+  const btn = a.state === "done" ? "" : `<div class="row" style="margin-top:6px"><button type="button" data-fown="${E(f.id)}|반영">원본에 반영(파일 ${E(a.n)}개)</button>${a.state === "overlap" ? `<button type="button" data-fown="${E(f.id)}|반영 덮어쓰기">겹쳐도 원본에 반영</button>` : ""}</div>`;
+  return `<div class="rej" style="border-color:#1565c0"><b>원본 반영${a.state === "done" ? " — 넣음" : ""}</b> <span class="small muted">${E(a.origin || "")}</span><div class="small">${a.state === "ready" ? "팀은 사본에서 만들었고 원본은 아직 그대로예요. 누르면 이음랩 프로그램이 넣어요(바꾸기 전 파일은 남겨요)." : E(a.note || "")}</div>${btn}${ownNote(f)}</div>`;
 }
 function flowBox() {
   // 화면 비우기(12/22 수정 목록 12번): 비운 시각 전에 마지막으로 바뀐 흐름은 감춤(실제 흐름은 그대로)
@@ -657,7 +674,7 @@ function flowBox() {
 <div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
 ${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b><div>${E(f.why || "이유 없음")}</div>${f.back ? `<div class="small" style="margin-top:4px;white-space:pre-wrap"><b>무엇이 달랐나(${E(f.back.n)}번째 되돌림)</b>\n${E(f.back.text || f.back.why)}</div>` : ""}${f.closed ? "" : ownBtns(f)}</div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
 ${f.state === "run" && f.back ? `<details class="small"><summary>되돌린 이유 보기(${E(f.back.n)}번째 · ${E(f.back.why)})</summary><div style="white-space:pre-wrap">${E(f.back.text || "")}</div></details>` : ""}${f.state === "run" ? skipBtns(f) : ""}
-${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} 성화 '맞아')</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
+${leftHtml(f)}${applyHtml(f)}${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} ${/프로그램/.test(f.locked.by || "") ? "어긋난 곳이 없어 묻지 않고 고정" : "성화 '맞아'"})</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
 ${f.chart ? `<div class="row small" style="margin-top:4px"><button type="button" data-fchart-open="${E(f.id)}" data-rev="${E(f.chart)}" aria-expanded="${openFlow === f.id}">${openFlow === f.id ? "흐름도 닫기" : `흐름도 보기(계획서 ${E(f.chart)}판)`}</button></div>${openFlow === f.id ? chartHtml(f) : ""}` : ""}</div>`; };
   return `<section class="pn"><h3>업무 흐름 <span class="muted small">이음랩 프로그램이 단계마다 넘김 · ${fl.length}건${D.flows ? " · " + hm(D.flows.at) : ""}</span></h3>${fl.map(one).join("") || '<p class="muted">아직 업무 흐름이 없어요(총괄에게 지시하면 계획서부터 생겨요).</p>'}</section>`;
 }
@@ -825,7 +842,7 @@ function flowMini(f) {
 ${pgBar(f)}<div class="row small"><span class="tag${st === "진행 중" ? " b" : st === "멈춤" ? " r" : ""}">${st}</span><b>${E(f.step)}/13 ${E(f.stepName || "")}</b><span>${E(flowWhere(f))}</span>${nb ? `<span class="muted">되돌림 ${nb}번</span>` : ""}</div>
 <div class="small muted">지시 ${hm(f.at)} · 마지막 바뀜 ${hm(f.updated)}${f.doneAt ? " · 완료 " + hm(f.doneAt) : ""}${f.user ? ` · 성화 지시: ${E(f.user)}` : ""}</div>
 ${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b> ${E(f.why || "이유 없음")}${f.closed ? "" : ' <span class="muted">— 총괄 방 업무 흐름 칸에서 다시 시키거나 그대로 받을 수 있어요</span>'}</div>` : ""}${f.state !== "stop" && f.last ? `<div class="small">${E(f.last.text)}</div>` : ""}
-${f.skip && (f.skip.review || f.skip.quality) || (f.accepted || []).length ? `<div class="small muted">건너뜀(성화 선택): ${E([f.skip && f.skip.review ? "Astra 검토" : null, f.skip && f.skip.quality ? "품질팀 검증" : null, ...(f.accepted || []).map((x) => x + " 그대로 받음")].filter(Boolean).join(", "))}</div>` : ""}${flowFiles(f)}</div>`;
+${f.skip && (f.skip.review || f.skip.quality) || (f.accepted || []).length ? `<div class="small muted">건너뜀(성화 선택): ${E([f.skip && f.skip.review ? "Astra 검토" : null, f.skip && f.skip.quality ? "품질팀 검증" : null, ...(f.accepted || []).map((x) => x + " 그대로 받음")].filter(Boolean).join(", "))}</div>` : ""}${leftHtml(f)}${applyHtml(f)}${flowFiles(f)}</div>`;
 }
 function teamBox(t, wrap = true) {
   const x = teamSum(t), wait = x.run.filter((f) => !x.now.includes(f));
@@ -961,7 +978,7 @@ const DESK = `<svg class="desk" viewBox="0 0 140 92" role="img" aria-label="대�
 function vMain() {
   const a = D.all, cnt = counts(), dec = (a.정할것 || []).map(cardOf).filter(Boolean);
   const lanes = Object.entries(a.lanes || {});
-  return `<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div><button type="button" id="cutb">${cutArm && Date.now() - cutArm < 8000 ? `한 번 더 누르면 지금 카드 ${(D.raw.cards || []).length}장을 화면에서 숨겨요` : "화면 비우기"}</button></div>
+  return `${waitBar()}<section class="pn"><div class="row" style="align-items:flex-end;gap:16px">${DESK}<div style="flex:1 1 240px"><h2>대표실</h2><p class="muted" style="margin:4px 0 0">정할 것 ${dec.length}건 · 내가 볼 것 ${cnt["내가 볼 것"]}건</p></div><button type="button" id="cutb">${cutArm && Date.now() - cutArm < 8000 ? `한 번 더 누르면 지금 카드 ${(D.raw.cards || []).length}장을 화면에서 숨겨요` : "화면 비우기"}</button></div>
 <div class="nums" style="margin-top:14px">${BUCKETS.map((b) => `<button type="button" class="num${b === "내가 볼 것" && cnt[b] ? " hot" : ""}" data-bk="${E(b)}" aria-expanded="${openBk === b}" aria-controls="bkl"><b>${cnt[b]}</b>${b}</button>`).join("")}</div>
 ${openBk ? bkList(openBk) : `<p class="small muted" style="margin:6px 0 0">숫자 칸을 누르면 그 카드들이 아래에 나와요.</p>`}
 <div style="margin-top:14px">${lanes.map(([l, o]) => { const n0 = (x) => (Number.isFinite(+x) && +x > 0 ? Math.floor(+x) : 0); const tot = BUCKETS.reduce((s, b) => s + n0(o[b]), 0); return `<div class="lane"><span>${E(l)}</span><span class="bar" role="img" aria-label="${E(l)} ${BUCKETS.map((b) => b + " " + n0(o[b])).join(", ")}">${BUCKETS.map((b) => n0(o[b]) ? `<span title="${b} ${n0(o[b])}건" style="width:${(n0(o[b]) / (tot || 1)) * 100}%;background:${BCOL[b]}"></span>` : "").join("")}</span><b>${tot}</b></div>`; }).join("")}
