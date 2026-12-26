@@ -310,6 +310,30 @@ let secPicks = [], secPickWhy = ""; // 수정 목록 53번: 비서 대화 첨부
 let picks = [], pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
 const sent = store.get("ieumV2Sent") || {};
 const pend = store.get("ieumV2Pend") || [];
+let fpick = null; // 수정 목록 58번(성화 12/26 "폴더를 선택할수 있게"): 폴더 고르기 창 — null(닫힘) 또는 지금 들어가 있는 자리(목록에서 몇 번째인지의 줄)
+function fNode() { // → {n: 지금 폴더(그 안의 c를 보여 줌), trail: [{name, path, sel}]}
+  const t = D && D.folderTree; let n = { c: (t && t.roots) || [] }, p = ""; const trail = [];
+  for (const i of fpick || []) { const k = (n.c || [])[i]; if (!k) break; p = k.p || (p.endsWith("\\") ? p + k.n : p + "\\" + k.n); n = k; trail.push({ name: k.t || k.n, path: p, sel: k.sel !== false }); }
+  return { n, trail };
+}
+function folderPick() {
+  if (!fpick) return "";
+  const t = D && D.folderTree;
+  if (!t || !(t.roots || []).length) return `<div class="cd small" id="fpk">고를 폴더 목록이 아직 없어요. PC의 대화 감시가 켜져 있으면 30분 안에 올라와요. 그동안은 위 칸에 경로를 직접 적어 주세요. <button type="button" id="fpkx">닫기</button></div>`;
+  const { n, trail } = fNode(), cur = trail[trail.length - 1], kids = n.c || [], at = fpick.slice(0, trail.length);
+  return `<div class="cd" id="fpk"><div class="row small"><button type="button" data-fpk="">처음</button>${trail.map((x, i) => `<span class="muted">›</span><button type="button" data-fpk="${at.slice(0, i + 1).join(",")}">${E(x.name)}</button>`).join("")}<span style="margin-left:auto"><button type="button" id="fpkx">닫기</button></span></div>
+${cur ? `<div class="row small" style="margin-top:6px"><span>${E(cur.path)}</span>${cur.sel ? `<button type="button" id="fpkok"><b>이 폴더로 지정</b></button>` : `<span class="muted">드라이브 맨 위는 지정할 수 없어요 — 안의 폴더를 고르세요.</span>`}</div>` : `<p class="small muted" style="margin:6px 0 0">어디에서 고를지 누르세요.</p>`}
+<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap;max-height:220px;overflow:auto">${kids.map((k, i) => `<button type="button" data-fpk="${[...at, i].join(",")}">📁 ${E(k.t || k.n)}</button>`).join("") || `<span class="small muted">${n.m ? "이 안의 폴더는 목록에 담지 않았어요(너무 깊음). 이 폴더를 지정한 뒤, 칸에서 경로 끝에 \\하위폴더 이름을 덧붙여 쓰면 돼요." : "이 안에는 폴더가 없어요."}</span>`}</div>
+${kids.length && n.m ? `<p class="small muted" style="margin:4px 0 0">폴더가 많아 일부만 보여요. 안 보이는 폴더는 칸에 직접 적어 주세요.</p>` : ""}<p class="small muted" style="margin:6px 0 0">PC(${E(t.pc || "")})가 ${hm(t.at)}에 올린 목록 — 폴더 이름만 담겨요.</p></div>`;
+}
+document.addEventListener("click", (e) => {
+  const t = e.target && e.target.closest && e.target.closest("#fpkb, #fpkx, #fpkok, [data-fpk]"); if (!t || sending) return;
+  if (t.id === "fpkb") fpick = fpick ? null : [];
+  else if (t.id === "fpkx") fpick = null;
+  else if (t.id === "fpkok") { const x = fNode(), cur = x.trail[x.trail.length - 1]; if (cur && cur.sel) { folderIn = cur.path.replace(/\\+$/, ""); folderWhy = ""; fpick = null; } }
+  else fpick = t.dataset.fpk ? t.dataset.fpk.split(",").map(Number) : [];
+  render();
+});
 let folderIn = "", folderWhy = ""; const folders = store.get("ieumV2Folders") || []; // 수정 목록 57번: 지정할 폴더(입력 중)·알림·전에 쓴 폴더(8개까지)
 
 // ---- 커넥터(기존 현황판과 같은 길: GitHub 커넥터로 파일 읽기·파일 하나 만들기) ----
@@ -400,6 +424,7 @@ async function load() {
   const flows = await getJson(m, FLOW_LIST, "flows");
   const blogRes = await getJson(m, BLOG_RES, "results"); // 수정 목록 47번: 네이버 임시저장 결과
   const secChat = await getJson(m, SEC_CHAT, "turns"), secItems = await getJson(m, SEC_ITEMS, "items"); // 수정 목록 46번: 비서실 Gemini 대화·매일 브리핑 항목
+  const folderTree = await getJson(m, "전달메모/흐름/_폴더목록.json", "roots"); // 수정 목록 58번: PC가 올린 고를 폴더 목록(이름만)
   const selfMap = await getJson(m, "전달메모/흐름/_이음랩흐름.json", "steps"); // 수정 목록 13번: 이음랩 자신의 흐름도(대화 감시가 소스로 확인해 올림) // 수정 목록 10·11번(12/22): 업무 흐름 13단계 목록(이음랩 프로그램이 씀)
   const cutName = hl.filter((n) => CUT_RE.test(n)).sort().pop(); // 화면 비우기(12/21): 가장 늦은 것 하나
   const cut = cutName ? cutOf(await getJson(m, `${P.hide}/${cutName}`, "cards")) : null;
@@ -408,7 +433,7 @@ async function load() {
   const [shelf, results, ps, ai] = await Promise.all([loadShelf(m), loadResults(m), loadPs(m), loadAi(m)]); // 2차: 자료 방 개수·수정일과 결과물 목록(전체 보기 현황용) · 3차: PC 동기화 · 4차: AI 배정표
   const flowHide = flowHideOf(hl), cardHide = cardHideOf(hl);
   const outHide = outHideOf(hl); // 수정 목록 48번: 산출물 모음에서 지운 업무
-  return { flowHide, cardHide, outHide, all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, rcuts, flows, brief, selfMap, secChat, secItems, blogRes };
+  return { folderTree, flowHide, cardHide, outHide, all, turns: (rec && rec.turns) || [], pcs, memos, shelf, results, ps, ai, hidden: new Set(hl.filter((n) => !n.startsWith("_") && /^[\p{L}\p{N}_-]{1,80}\.json$/u.test(n)).map((n) => n.slice(0, -5))), marks: marksOf(hl), cleared: clearedOf(hl), cut, rcuts, flows, brief, selfMap, secChat, secItems, blogRes };
 }
 // ---- 화면 비우기(12/21, 성화 "현재 이음랩에 있는 정보는 화면상으로 모두 삭제 — 실제 작업 삭제는 아님") ----
 // 비운 순간의 카드별 회차를 파일 하나(숨김 폴더의 _카드비움-<시각>.json)에 남기고, 그 회차 그대로인 카드는 모든 방에서 뺀다.
@@ -1106,8 +1131,8 @@ ${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" 
 <form id="sf" style="margin-top:10px"><div class="row" style="justify-content:space-between"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><span id="cnt" class="small muted" aria-live="polite">0 / ${MAXLEN}</span></div><textarea id="msg" maxlength="${MAXLEN}"></textarea>
 <div class="row" style="margin-top:6px"><input type="file" id="af" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-afx="${i}" ${sending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
 ${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 ${AT_MAXN}개까지: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), 하나에 ${kb(AT.max)}·모두 합쳐 ${kb(AT_TOTAL)}까지. 화면 캡처는 입력 칸에 붙여넣기(Ctrl+V), 파일은 여기로 끌어다 놓아도 돼요. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
-<div class="row" style="margin-top:8px"><label for="fdir" class="small">📁 폴더 지정</label><input id="fdir" list="fdirs" style="flex:1 1 260px" maxlength="260" autocomplete="off" placeholder="선택 — PC 폴더 전체 경로 (예: C:\\Users\\이름\\Documents\\자료)" value="${E(folderIn)}" ${sending ? "disabled" : ""}><datalist id="fdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist></div>
-${folderWhy ? `<p class="small red" role="alert">${E(folderWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">폴더를 적으면 총괄·팀이 그 폴더의 파일을 읽고 일해요(탐색기 주소 칸의 경로를 복사해 붙여 넣기). 폴더 안 파일은 바로 고치지 않고, 업무가 끝난 뒤 '원본에 반영'을 눌러야 들어가요. 보낼 때마다 적어요 — 전에 쓴 폴더는 칸을 누르면 나와요.</p>
+<div class="row" style="margin-top:8px"><label for="fdir" class="small">📁 폴더 지정</label><input id="fdir" list="fdirs" style="flex:1 1 260px" maxlength="260" autocomplete="off" placeholder="선택 — PC 폴더 전체 경로 (예: C:\\Users\\이름\\Documents\\자료)" value="${E(folderIn)}" ${sending ? "disabled" : ""}><datalist id="fdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist><button type="button" id="fpkb" ${sending ? "disabled" : ""} aria-expanded="${!!fpick}">📂 폴더 고르기</button></div>${folderPick()}
+${folderWhy ? `<p class="small red" role="alert">${E(folderWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">'폴더 고르기'로 고르거나 경로를 적으면 총괄·팀이 그 폴더의 파일을 읽고 일해요. 폴더 안 파일은 바로 고치지 않고, 업무가 끝난 뒤 '원본에 반영'을 눌러야 들어가요. 보낼 때마다 적어요 — 전에 쓴 폴더는 칸을 누르면 나와요.</p>
 <div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Enter로 보내기 · Shift+Enter 줄바꿈</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div><p id="sferr" class="small red" role="alert" style="margin:4px 0 0"></p></form>`;
 }
 // 첨부 한 개: 아직 안 열었으면 [열기], 열었으면 [내려받기]·[새 창에서 열기](그림은 미리 보기)
