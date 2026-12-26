@@ -184,6 +184,17 @@ function checkFile({ name, size }) {
 function attachPath(id, name, prefix = "") { const m = String(id).match(/^(\d{4})(\d{2})\d{2}-/); return `첨부/${m ? m[1] + "-" + m[2] : "기타"}/${String(id).replace(/[^0-9A-Za-z_-]/g, "")}/${prefix}${safeName(name)}.json`; }
 const okAttPath = (p) => /^첨부\/(?:\d{4}-\d{2}|기타)\/[0-9A-Za-z_-]+\/(?:답\/|[2-9]\/)?[^/]{1,100}\.json$/.test(String(p || ""));
 const partPath = (p, i) => String(p).replace(/[^/]+$/, "") + `조각/${i}.json`;
+// 수정 목록 57번(성화 12/26 "폴더를 지정해서 … 이음랩이 확인및 작업"): 폴더 지정 — 글자 검사는 src/folder.mjs folderShape와 같은 규칙(실제로 있는 폴더인지는 PC가 봄)
+function folderOk(p) {
+  const s = String(p || "").trim().replace(/^"(.*)"$/, "$1").trim().replace(/\//g, "\\").replace(/\\+$/, "");
+  if (s.length > 260) return { ok: false, why: "폴더 경로가 너무 길어요." };
+  if (!/^[A-Za-z]:\\/.test(s) || /[\r\n\t<>|?*"]/.test(s)) return { ok: false, why: "PC 폴더의 전체 경로를 적어 주세요(예: C:\\Users\\이름\\Documents\\자료)." };
+  const segs = s.split("\\").slice(1).filter(Boolean), low = segs.map((x) => x.toLowerCase());
+  if (!segs.length || (low[0] === "users" && segs.length < 3)) return { ok: false, why: "드라이브나 사용자 폴더 맨 위는 지정할 수 없어요. 그 안의 폴더를 적어 주세요." };
+  if (segs.includes("..") || segs.some((x) => x.startsWith(".")) || low.some((x) => ["windows", "program files", "program files (x86)", "programdata", "appdata", "$recycle.bin", "system volume information", "recovery", "node_modules"].includes(x)) || /(^|\\)(ieum-relay[^\\]*|claude-settings[^\\]*|ieum-board|ieum-attach|IeumLab)(\\|$)/i.test(s))
+    return { ok: false, why: "이 폴더는 지정할 수 없어요(시스템·설정·이음랩 프로그램 폴더)." };
+  return { ok: true, dir: s };
+}
 // 수정 목록 56번(성화 12/26 "파일 첨부 갯수 늘려줘"): 한 번에 여러 파일 — 첫 파일은 예전 자리, 둘째부터는 '<번호>/' 아래(이름·조각 폴더가 겹치지 않게). 값은 src/attach.mjs와 같음
 const AT_MAXN = 5, AT_TOTAL = 12 * 1024 * 1024;
 const pickPrefix = (i) => (i ? `${i + 1}/` : "");
@@ -299,6 +310,7 @@ let secPicks = [], secPickWhy = ""; // 수정 목록 53번: 비서 대화 첨부
 let picks = [], pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
 const sent = store.get("ieumV2Sent") || {};
 const pend = store.get("ieumV2Pend") || [];
+let folderIn = "", folderWhy = ""; const folders = store.get("ieumV2Folders") || []; // 수정 목록 57번: 지정할 폴더(입력 중)·알림·전에 쓴 폴더(8개까지)
 
 // ---- 커넥터(기존 현황판과 같은 길: GitHub 커넥터로 파일 읽기·파일 하나 만들기) ----
 let MP = null;
@@ -700,7 +712,7 @@ function flowBox() {
 <div class="row small"><span class="tag${st === "진행 중" ? " b" : ""}">${st}</span><span>${E(f.step)}단계 ${E(f.stepName || "")}${f.running ? " — 지금 실행 중" : ""}</span>${f.team ? `<span class="muted">팀 ${E(f.team)}</span>` : ""}<span class="muted">갱신 ${hm(f.updated)}</span></div>
 ${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b><div>${E(f.why || "이유 없음")}</div>${f.back ? `<div class="small" style="margin-top:4px;white-space:pre-wrap"><b>무엇이 달랐나(${E(f.back.n)}번째 되돌림)</b>\n${E(f.back.text || f.back.why)}</div>` : ""}${f.closed ? "" : ownBtns(f)}</div>` : ""}${f.last ? `<div class="small muted">${E(f.last.text)}</div>` : ""}
 ${f.state === "run" && f.back ? `<details class="small"><summary>되돌린 이유 보기(${E(f.back.n)}번째 · ${E(f.back.why)})</summary><div style="white-space:pre-wrap">${E(f.back.text || "")}</div></details>` : ""}${f.state === "run" ? skipBtns(f) : ""}
-${leftHtml(f)}${applyHtml(f)}${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} ${/프로그램/.test(f.locked.by || "") ? "어긋난 곳이 없어 묻지 않고 고정" : "성화 '맞아'"})</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
+${f.folder ? `<div class="small" style="margin-top:4px"><b>지정 폴더</b> ${E(f.folder)} <span class="muted">(읽기만 — 고친 것은 '원본에 반영'으로)</span></div>` : ""}${leftHtml(f)}${applyHtml(f)}${f.confirm ? confirmHtml(f) : ""}${f.locked ? `<div class="small" style="margin-top:4px"><b>고정한 완성 장면</b> <span class="muted">(${hm(f.locked.at)} ${/프로그램/.test(f.locked.by || "") ? "어긋난 곳이 없어 묻지 않고 고정" : "성화 '맞아'"})</span>: ${E((f.locked.scene || []).join(" / "))}</div>` : ""}${f.probs ? `<div class="small red">이음랩 프로그램 검사에서 되돌림: ${E(f.probs.join(" / "))}</div>` : ""}
 ${f.chart ? `<div class="row small" style="margin-top:4px"><button type="button" data-fchart-open="${E(f.id)}" data-rev="${E(f.chart)}" aria-expanded="${openFlow === f.id}">${openFlow === f.id ? "흐름도 닫기" : `흐름도 보기(계획서 ${E(f.chart)}판)`}</button></div>${openFlow === f.id ? chartHtml(f) : ""}` : ""}</div>`; };
   return `<section class="pn"><h3>업무 흐름 <span class="muted small">이음랩 프로그램이 단계마다 넘김 · ${fl.length}건${D.flows ? " · " + hm(D.flows.at) : ""}</span></h3>${fl.map(one).join("") || '<p class="muted">아직 업무 흐름이 없어요(총괄에게 지시하면 계획서부터 생겨요).</p>'}</section>`;
 }
@@ -868,7 +880,7 @@ function flowMini(f) {
 ${pgBar(f)}<div class="row small"><span class="tag${st === "진행 중" ? " b" : st === "멈춤" ? " r" : ""}">${st}</span><b>${E(f.step)}/13 ${E(f.stepName || "")}</b><span>${E(flowWhere(f))}</span>${nb ? `<span class="muted">되돌림 ${nb}번</span>` : ""}</div>
 <div class="small muted">지시 ${hm(f.at)} · 마지막 바뀜 ${hm(f.updated)}${f.doneAt ? " · 완료 " + hm(f.doneAt) : ""}${f.user ? ` · 성화 지시: ${E(f.user)}` : ""}</div>
 ${f.state === "stop" ? `<div class="rej" role="alert"><b>${f.closed ? "끝냄" : "멈춤"}</b> ${E(f.why || "이유 없음")}${f.closed ? "" : ' <span class="muted">— 총괄 방 업무 흐름 칸에서 다시 시키거나 그대로 받을 수 있어요</span>'}</div>` : ""}${f.state !== "stop" && f.last ? `<div class="small">${E(f.last.text)}</div>` : ""}
-${f.skip && (f.skip.review || f.skip.quality) || (f.accepted || []).length ? `<div class="small muted">건너뜀(성화 선택): ${E([f.skip && f.skip.review ? "Astra 검토" : null, f.skip && f.skip.quality ? "품질팀 검증" : null, ...(f.accepted || []).map((x) => x + " 그대로 받음")].filter(Boolean).join(", "))}</div>` : ""}${leftHtml(f)}${applyHtml(f)}${flowFiles(f)}</div>`;
+${f.skip && (f.skip.review || f.skip.quality) || (f.accepted || []).length ? `<div class="small muted">건너뜀(성화 선택): ${E([f.skip && f.skip.review ? "Astra 검토" : null, f.skip && f.skip.quality ? "품질팀 검증" : null, ...(f.accepted || []).map((x) => x + " 그대로 받음")].filter(Boolean).join(", "))}</div>` : ""}${f.folder ? `<div class="small" style="margin-top:4px"><b>지정 폴더</b> ${E(f.folder)} <span class="muted">(읽기만 — 고친 것은 '원본에 반영'으로)</span></div>` : ""}${leftHtml(f)}${applyHtml(f)}${flowFiles(f)}</div>`;
 }
 function teamBox(t, wrap = true) {
   const x = teamSum(t), wait = x.run.filter((f) => !x.now.includes(f));
@@ -1086,14 +1098,16 @@ function chat() {
   const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
   const item = (t) => { const hid = hiddenTurn(t), btn = hid ? (okHideId(t.id) ? `<button type="button" data-unhide="${E(t.id)}">다시 보이기</button>` : "") : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
     return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div>${hid ? "" : flowOuts(flowOfReport(t.text))}</div>`
-    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attsOf(t).map((a) => attHtml(a)).join("")}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
+    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${t.folder ? `<div class="att small">📁 ${E(t.folder)}</div>` : ""}${attsOf(t).map((a) => attHtml(a)).join("")}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
   return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">${clrArm ? "정말 비울까요? 한 번 더 누르세요" : "대화 비우기"}</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
 <p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남고, 숨긴 것 보기에서 하나씩 다시 보이게 할 수 있어요.</p>
 ${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" role="status">말 1개를 숨겼어요. <button type="button" id="undohide">되돌리기</button></p>` : ""}
-<div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${attsOf(p).map((a) => `<div class="att small">📎 ${E(a.name)} · ${kb(a.size)}</div>`).join("")}</div>`).join("")}</div>
+<div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${p.folder ? `<div class="att small">📁 ${E(p.folder)}</div>` : ""}${attsOf(p).map((a) => `<div class="att small">📎 ${E(a.name)} · ${kb(a.size)}</div>`).join("")}</div>`).join("")}</div>
 <form id="sf" style="margin-top:10px"><div class="row" style="justify-content:space-between"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><span id="cnt" class="small muted" aria-live="polite">0 / ${MAXLEN}</span></div><textarea id="msg" maxlength="${MAXLEN}"></textarea>
 <div class="row" style="margin-top:6px"><input type="file" id="af" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-afx="${i}" ${sending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
 ${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 ${AT_MAXN}개까지: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), 하나에 ${kb(AT.max)}·모두 합쳐 ${kb(AT_TOTAL)}까지. 화면 캡처는 입력 칸에 붙여넣기(Ctrl+V), 파일은 여기로 끌어다 놓아도 돼요. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
+<div class="row" style="margin-top:8px"><label for="fdir" class="small">📁 폴더 지정</label><input id="fdir" list="fdirs" style="flex:1 1 260px" maxlength="260" autocomplete="off" placeholder="선택 — PC 폴더 전체 경로 (예: C:\\Users\\이름\\Documents\\자료)" value="${E(folderIn)}" ${sending ? "disabled" : ""}><datalist id="fdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist></div>
+${folderWhy ? `<p class="small red" role="alert">${E(folderWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">폴더를 적으면 총괄·팀이 그 폴더의 파일을 읽고 일해요(탐색기 주소 칸의 경로를 복사해 붙여 넣기). 폴더 안 파일은 바로 고치지 않고, 업무가 끝난 뒤 '원본에 반영'을 눌러야 들어가요. 보낼 때마다 적어요 — 전에 쓴 폴더는 칸을 누르면 나와요.</p>
 <div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Enter로 보내기 · Shift+Enter 줄바꿈</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div><p id="sferr" class="small red" role="alert" style="margin:4px 0 0"></p></form>`;
 }
 // 첨부 한 개: 아직 안 열었으면 [열기], 열었으면 [내려받기]·[새 창에서 열기](그림은 미리 보기)
@@ -1845,12 +1859,14 @@ function keep() {
   const doc = document, ta = doc.getElementById("msg"), ms = doc.getElementById("msgs");
   const draft = ta ? ta.value : null, focused = !!ta && doc.activeElement === ta;
   const sel = ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection] : null;
+  const fd = doc.getElementById("fdir"), fdF = !!fd && doc.activeElement === fd, fdSel = fd ? [fd.selectionStart, fd.selectionEnd] : null; // 폴더 칸도 다시 그릴 때 커서를 지킴
   const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
   const px = window.scrollX, py = window.scrollY;
   const fsc = [...doc.querySelectorAll("[data-fchart] .fscroll")].map((s) => [s.closest("[data-fchart]").dataset.fchart, s.scrollTop, s.scrollLeft]);
   return () => {
     for (const [id, t2, l2] of fsc) { const b = [...doc.querySelectorAll("[data-fchart]")].find((x) => x.dataset.fchart === id), s = b && b.querySelector(".fscroll"); if (s) { s.scrollTop = t2; s.scrollLeft = l2; } }
     const ta2 = doc.getElementById("msg"), ms2 = doc.getElementById("msgs");
+    const fd2 = doc.getElementById("fdir"); if (fd2 && fdF) { try { fd2.focus({ preventScroll: true }); fd2.setSelectionRange(fdSel[0], fdSel[1]); } catch (e) {} }
     if (ta2 && draft != null) {
       ta2.value = draft;
       if (focused) { try { ta2.focus({ preventScroll: true }); } catch (e) { ta2.focus(); } try { ta2.setSelectionRange(sel[0], sel[1], sel[2] || "none"); } catch (e) {} }
@@ -1944,6 +1960,8 @@ async function send(ev) {
   if (!text) { er.textContent = picks.length ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
   if (!live) { er.textContent = "예시 자료라 보내지 않아요."; return; }
   if (sending) return;
+  let fdir = folderIn.trim(); // 수정 목록 57번: 지정한 폴더
+  if (fdir) { const c = folderOk(fdir); if (!c.ok) { folderWhy = c.why; render(); return; } fdir = c.dir; }
   const pks = picks.slice(), pk = pks.length;
   for (const p of pks) { const c = checkFile(p); if (!c.ok) { n.textContent = c.why; return; } }
   sending = true; btn.disabled = true; n.textContent = pk ? "파일 올리는 중…" : "보내는 중…";
@@ -1953,14 +1971,16 @@ async function send(ev) {
   let id = null;
   try {
     const datas = pk ? await readPicks(pks) : [], h = datas.map((d) => d.h).join(",");
-    if (!(draftId && draftId.text === text && draftId.sha === h)) draftId = { id: rid(""), text, sha: h, up: {} };
+    if (!(draftId && draftId.text === text && draftId.sha === h && (draftId.folder || "") === fdir)) draftId = { id: rid(""), text, sha: h, up: {}, folder: fdir };
     id = draftId.id;
     // 수정 목록 56번: 파일 여러 개 — 말 파일의 attach는 첫 파일(예전 모양 그대로), attaches는 전부(둘 이상일 때만)
     const atts = pk ? await upPicks(id, pks, datas, draftId.up, (k, i, parts) => { const n2 = document.getElementById("sfn"); if (n2) n2.textContent = `파일 올리는 중… ${pk > 1 ? `${k + 1}/${pk}번째 파일 ` : ""}${i + 1}/${parts} (창을 닫지 마세요)`; }) : [];
     const attach = atts[0] || null, more = atts.length > 1 ? { attaches: atts } : {};
-    await putOnce(`${P.talk}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more }, `총괄 대화: ${id}`, G, "id");
+    await putOnce(`${P.talk}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more, ...(fdir ? { folder: fdir } : {}) }, `총괄 대화: ${id}`, G, "id");
     draftId = null; picks = []; pickWhy = "";
-    pend.push({ id, text, at, ...(attach ? { attach } : {}), ...more }); store.set("ieumV2Pend", pend.slice(-20)); // 보내는 동안 새로 고침이 입력 칸을 갈아 끼웠을 수 있어 지금 칸을 비운다(그사이 다른 글을 쓰기 시작했으면 그대로 둠)
+    if (fdir) { const i = folders.indexOf(fdir); if (i >= 0) folders.splice(i, 1); folders.unshift(fdir); folders.length = Math.min(folders.length, 8); store.set("ieumV2Folders", folders); }
+    folderIn = ""; folderWhy = "";
+    pend.push({ id, text, at, ...(attach ? { attach } : {}), ...more, ...(fdir ? { folder: fdir } : {}) }); store.set("ieumV2Pend", pend.slice(-20)); // 보내는 동안 새로 고침이 입력 칸을 갈아 끼웠을 수 있어 지금 칸을 비운다(그사이 다른 글을 쓰기 시작했으면 그대로 둠)
     const cur = document.getElementById("msg"); if (cur && cur.value === raw) cur.value = ""; sending = false; toBottom = true; render();
   } catch (e) { sending = false; const b2 = document.getElementById("sfb"), n2 = document.getElementById("sfn"); if (b2) b2.disabled = false; if (n2) n2.textContent = `보내지 못함 — ${e.message || e}. 글${pk ? "과 파일" : ""}은 그대로 있어요. 다시 보내도 두 번 가지 않아요.`; }
 }
@@ -2046,6 +2066,7 @@ function takeFile(f, who, quiet = false) { // who: "sf"(총괄) | "ssf"(비서)
   if (sec) { secPicks = r.list; if (!quiet || (r.why && !secPickWhy)) secPickWhy = r.why; } else { picks = r.list; if (!quiet || (r.why && !pickWhy)) pickWhy = r.why; } // 여러 개 중 첫 번째로 막힌 이유를 보여 줌
   if (!quiet) render();
 }
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "fdir") { folderIn = e.target.value; folderWhy = ""; } }); // 수정 목록 57번
 const formOf = (e) => { const f = e.target && e.target.closest && e.target.closest("#sf, #ssf"); return f ? f.id : document.getElementById("ssf") ? "ssf" : document.getElementById("sf") ? "sf" : null; };
 document.addEventListener("paste", (e) => {
   const id = e.target && e.target.id; if (id !== "msg" && id !== "smsg") return;
