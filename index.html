@@ -316,8 +316,9 @@ function fNode() { // → {n: 지금 폴더(그 안의 c를 보여 줌), trail: 
   for (const i of fpick || []) { const k = (n.c || [])[i]; if (!k) break; p = k.p || (p.endsWith("\\") ? p + k.n : p + "\\" + k.n); n = k; trail.push({ name: k.t || k.n, path: p, sel: k.sel !== false }); }
   return { n, trail };
 }
-function folderPick() {
-  if (!fpick) return "";
+let fpickFor = "main", secFolderIn = "", secFolderWhy = ""; // 수정 목록 60번(성화 12/26 "비서실에도 폴더를 지정"): 고르기 창이 어느 칸 것인지 · 비서실 폴더 칸
+function folderPick(who = "main") {
+  if (!fpick || fpickFor !== who) return "";
   const t = D && D.folderTree;
   if (!t || !(t.roots || []).length) return `<div class="cd small" id="fpk">고를 폴더 목록이 아직 없어요. PC의 대화 감시가 켜져 있으면 30분 안에 올라와요. 그동안은 위 칸에 경로를 직접 적어 주세요. <button type="button" id="fpkx">닫기</button></div>`;
   const { n, trail } = fNode(), cur = trail[trail.length - 1], kids = n.c || [], at = fpick.slice(0, trail.length);
@@ -327,10 +328,11 @@ ${cur ? `<div class="row small" style="margin-top:6px"><span>${E(cur.path)}</spa
 ${kids.length && n.m ? `<p class="small muted" style="margin:4px 0 0">폴더가 많아 일부만 보여요. 안 보이는 폴더는 칸에 직접 적어 주세요.</p>` : ""}<p class="small muted" style="margin:6px 0 0">PC(${E(t.pc || "")})가 ${hm(t.at)}에 올린 목록 — 폴더 이름만 담겨요.</p></div>`;
 }
 document.addEventListener("click", (e) => {
-  const t = e.target && e.target.closest && e.target.closest("#fpkb, #fpkx, #fpkok, [data-fpk]"); if (!t || sending) return;
-  if (t.id === "fpkb") fpick = fpick ? null : [];
+  const t = e.target && e.target.closest && e.target.closest("#fpkb, #sfpkb, #fpkx, #fpkok, [data-fpk]"); if (!t) return;
+  if (t.id === "fpkb" || t.id === "sfpkb") { const who = t.id === "fpkb" ? "main" : "sec"; if (who === "main" ? sending : secSending) return; fpick = fpick && fpickFor === who ? null : []; fpickFor = who; }
+  else if (fpickFor === "main" ? sending : secSending) return;
   else if (t.id === "fpkx") fpick = null;
-  else if (t.id === "fpkok") { const x = fNode(), cur = x.trail[x.trail.length - 1]; if (cur && cur.sel) { folderIn = cur.path.replace(/\\+$/, ""); folderWhy = ""; fpick = null; } }
+  else if (t.id === "fpkok") { const x = fNode(), cur = x.trail[x.trail.length - 1]; if (cur && cur.sel) { const d = cur.path.replace(/\\+$/, ""); if (fpickFor === "sec") { secFolderIn = d; secFolderWhy = ""; } else { folderIn = d; folderWhy = ""; } fpick = null; } }
   else fpick = t.dataset.fpk ? t.dataset.fpk.split(",").map(Number) : [];
   render();
 });
@@ -1063,8 +1065,11 @@ function bkList(bk) {
 // 12/24(성화 "회의록을 대표실에서 바로 확인"): 끝난 업무의 결과물을 대표실 카드·총괄 보고 알림에서 바로 여는 단추(회의록이 맨 앞) + GitHub 링크
 function flowOuts(f) {
   if (!f || f.state !== "done") return "";
-  const outs = (f.outputs || []).slice().sort((a, b) => (/회의록/.test(b) ? 1 : 0) - (/회의록/.test(a) ? 1 : 0)).slice(0, 6);
-  const fs = [...outs.map((o) => [o.replace(/^산출물\//, ""), o]), ["총괄 완료 보고", "보고.md"]];
+  // 수정 목록 61번: 이음랩 프로그램이 양식을 입힌 문서(산출물/문서/ 의 PDF·보기용 HTML)가 맨 앞
+  const outRank = (o) => (/^산출물\/문서\/.*\.pdf$/i.test(o) ? 0 : /^산출물\/문서\//.test(o) ? 1 : /회의록/.test(o) ? 2 : 3);
+  const outName = (o) => (/^산출물\/문서\/.*\.pdf$/i.test(o) ? "📄 " + o.split("/").pop() + " (PDF)" : /^산출물\/문서\/.*\.html$/i.test(o) ? "📄 " + o.split("/").pop().replace(/\.html$/i, "") + " (문서로 보기)" : o.replace(/^산출물\//, ""));
+  const outs = (f.outputs || []).slice().sort((a, b) => outRank(a) - outRank(b)).slice(0, 6);
+  const fs = [...outs.map((o) => [outName(o), o]), ["총괄 완료 보고", "보고.md"]];
   const gh = (n) => `https://github.com/a72815799-art/claude-settings/blob/master/${flowPath(f, n).split("/").map(encodeURIComponent).join("/")}`;
   return `<div class="row small" style="margin-top:4px"><span class="muted">결과물</span>${fs.map(([k, n]) => `<button type="button" class="opn" data-file="${E(flowPath(f, n))}">${E(k)}</button>`).join("")}${outs[0] ? `<a href="${E(gh(outs[0]))}" target="_blank" rel="noopener noreferrer">GitHub에서 열기</a>` : ""}</div>${fs.map(([, n]) => viewer(flowPath(f, n))).join("")}${f.work ? `<div class="small muted">이 PC의 결과물 폴더: ${E(f.work)}\\산출물</div>` : ""}${blogBtn(f)}`;
 }
@@ -1134,7 +1139,7 @@ ${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" 
 <form id="sf" style="margin-top:10px"><div class="row" style="justify-content:space-between"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><span id="cnt" class="small muted" aria-live="polite">0 / ${MAXLEN}</span></div><textarea id="msg" maxlength="${MAXLEN}"></textarea>
 <div class="row" style="margin-top:6px"><input type="file" id="af" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-afx="${i}" ${sending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
 ${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 ${AT_MAXN}개까지: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), 하나에 ${kb(AT.max)}·모두 합쳐 ${kb(AT_TOTAL)}까지. 화면 캡처는 입력 칸에 붙여넣기(Ctrl+V), 파일은 여기로 끌어다 놓아도 돼요. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
-<div class="row" style="margin-top:8px"><label for="fdir" class="small">📁 폴더 지정</label><input id="fdir" list="fdirs" style="flex:1 1 260px" maxlength="260" autocomplete="off" placeholder="선택 — PC 폴더 전체 경로 (예: C:\\Users\\이름\\Documents\\자료)" value="${E(folderIn)}" ${sending ? "disabled" : ""}><datalist id="fdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist><button type="button" id="fpkb" ${sending ? "disabled" : ""} aria-expanded="${!!fpick}">📂 폴더 고르기</button></div>${folderPick()}
+<div class="row" style="margin-top:8px"><label for="fdir" class="small">📁 폴더 지정</label><input id="fdir" list="fdirs" style="flex:1 1 260px" maxlength="260" autocomplete="off" placeholder="선택 — PC 폴더 전체 경로 (예: C:\\Users\\이름\\Documents\\자료)" value="${E(folderIn)}" ${sending ? "disabled" : ""}><datalist id="fdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist><button type="button" id="fpkb" ${sending ? "disabled" : ""} aria-expanded="${!!fpick && fpickFor === "main"}">📂 폴더 고르기</button></div>${folderPick("main")}
 ${folderWhy ? `<p class="small red" role="alert">${E(folderWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">'폴더 고르기'로 고르거나 경로를 적으면 총괄·팀이 그 폴더의 파일을 읽고 일해요. 폴더 안 파일은 바로 고치지 않고, 업무가 끝난 뒤 '원본에 반영'을 눌러야 들어가요. 보낼 때마다 적어요 — 전에 쓴 폴더는 칸을 누르면 나와요.</p>
 <div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Enter로 보내기 · Shift+Enter 줄바꿈</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div><p id="sferr" class="small red" role="alert" style="margin:4px 0 0"></p></form>`;
 }
@@ -1200,14 +1205,16 @@ function secBox() {
   const mine = secPend.filter((p) => !((c && c.turns) || []).some((t) => t.id === p.id) && Date.now() - Date.parse(p.at || 0) < 30 * 60000 && !(cutT && Date.parse(p.at || 0) <= cutT));
   const last = ((c && c.turns) || []).slice(-1)[0];
   const calOk = last && /일정 \d+건 읽음/.test(last.calendar || "");
-  const one = (t) => `<div class="m${t.kind === "브리핑" ? " al" : ""}"><div class="meta"><span>${hm(t.at)} · ${t.kind === "브리핑" ? "매일 브리핑" : "비서 답"} · ${E(t.model || "Gemini")}${t.searched ? " · 조회함" : ""}</span></div>${t.user ? `<div class="u">${E(t.user)}${attsOf(t).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}</div>` : ""}<div class="a md${t.ok === false ? " red" : ""}">${mdHtml(t.answer || "")}</div>${t.saved ? `<div class="small" style="margin-top:4px"><b>저장</b> ${E(t.saved)}</div>` : ""}${(t.sources || []).length ? `<div class="small muted">조회: ${E(t.sources.join(" · "))}</div>` : ""}${t.note ? `<div class="small muted">${E(t.note)}</div>` : ""}</div>`;
+  const one = (t) => `<div class="m${t.kind === "브리핑" ? " al" : ""}"><div class="meta"><span>${hm(t.at)} · ${t.kind === "브리핑" ? "매일 브리핑" : "비서 답"} · ${E(t.model || "Gemini")}${t.searched ? " · 조회함" : ""}</span></div>${t.user ? `<div class="u">${E(t.user)}${attsOf(t).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}${t.folder ? ` <span class="chip">📁 ${E(t.folder.dir || "")} · ${t.folder.failed ? "열지 못함 — " + E(t.folder.failed) : `파일 ${Number(t.folder.total) || 0}개 중 ${Number(t.folder.read) || 0}개 읽음`}</span>` : ""}</div>` : ""}<div class="a md${t.ok === false ? " red" : ""}">${mdHtml(t.answer || "")}</div>${t.saved ? `<div class="small" style="margin-top:4px"><b>저장</b> ${E(t.saved)}</div>` : ""}${(t.sources || []).length ? `<div class="small muted">조회: ${E(t.sources.join(" · "))}</div>` : ""}${t.note ? `<div class="small muted">${E(t.note)}</div>` : ""}</div>`;
   const items = it && Array.isArray(it.items) ? it.items : [];
   return `<section class="pn"><h3>비서에게 말하기 <span class="muted small">Gemini · 읽고 답하기만(카드·일정을 바꾸지 않음)</span></h3>
 <p class="small muted" style="margin:4px 0 0">날씨·환율·유가 같은 시세·뉴스 제목은 이음랩 프로그램이 가져와 Gemini가 정리해요. "내일부터 환율도 보고해, 엔화는 빼고"처럼 말하면 매일 브리핑 항목이 바뀌어요.</p>
 <div class="row small" style="margin-top:6px"><b>매일 브리핑(${E((it && it.time) || "07:00")})</b>${items.length ? items.map((x) => `<span class="tag">${E(x)}</span>`).join("") : `<span class="muted">항목 없음</span>`}<span class="muted">· 캘린더 ${last ? (calOk ? "연결됨" : "연결 안 됨") : "확인 전"}</span></div>
-<div class="msgs" id="smsgs" style="margin-top:8px">${turns.map(one).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 비서가 답하는 중</span></div><div class="u">${E(p.text)}${attsOf(p).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}</div></div>`).join("")}</div>
+<div class="msgs" id="smsgs" style="margin-top:8px">${turns.map(one).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 비서가 답하는 중</span></div><div class="u">${E(p.text)}${attsOf(p).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}${p.folder ? ` <span class="chip">📁 ${E(p.folder)}</span>` : ""}</div></div>`).join("")}</div>
 <form id="ssf" style="margin-top:10px"><label for="smsg" class="small muted">비서에게 할 말(1000자까지)</label><textarea id="smsg" maxlength="1000" style="min-height:64px" placeholder="예: 오늘 일정 알려줘 / 지금 서울 날씨 / 내일부터 유가도 브리핑에 넣어줘"></textarea>
 <div class="row" style="margin-top:6px"><input type="file" id="saf" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="safb" ${secSending ? "disabled" : ""}>📎 파일 붙이기</button>${secPicks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-safx="${i}" ${secSending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
+<div class="row" style="margin-top:8px"><label for="sfdir" class="small">📁 폴더 지정</label><input id="sfdir" list="sfdirs" value="${E(secFolderIn)}" maxlength="260" placeholder="예: D:\\작업\\자료 (비워 두면 폴더 없이 보냄)" style="flex:1;min-width:14em" ${secSending ? "disabled" : ""} autocomplete="off"><datalist id="sfdirs">${folders.map((f) => `<option value="${E(f)}"></option>`).join("")}</datalist><button type="button" id="sfpkb" ${secSending ? "disabled" : ""} aria-expanded="${!!fpick && fpickFor === "sec"}">📂 폴더 고르기</button></div>${folderPick("sec")}
+${secFolderWhy ? `<p class="small red" role="alert">${E(secFolderWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">폴더를 지정하면 이음랩 프로그램이 그 폴더의 파일 목록과 글 파일·그림·PDF 일부를 읽어 비서에게 보여 줘요(읽기만 — 비서는 파일을 고치지 못해요). 말에 파일 이름을 적으면 그 파일을 먼저 읽어요. <b>읽은 내용은 Gemini(구글)로 보내져요</b> — 실제 내담자 자료가 든 폴더는 지정하지 마세요.</p>
 ${secPickWhy ? `<p class="small red" role="alert">${E(secPickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 6px">파일 ${AT_MAXN}개까지(모두 합쳐 ${kb(AT_TOTAL)}). 화면 캡처는 붙여넣기(Ctrl+V), 파일은 끌어다 놓기. 붙인 파일은 Gemini(구글)로 보내져요 — <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
 <div class="row"><button type="submit" id="ssfb" ${secSending ? "disabled" : ""}>${secSending ? "보내는 중…" : "비서에게 보내기"}</button><span class="small ${secErr ? "red" : "muted"}" id="ssfn" ${secErr ? 'role="alert"' : ""}>${E(secErr || "답은 보통 5~20초 걸려요.")}</span></div></form></section>`;
 }
@@ -1216,6 +1223,8 @@ async function sendSec(ev) {
   const ta = document.getElementById("smsg"), raw = ta ? ta.value : "", text = mask(raw.trim()).slice(0, 1000);
   if (secSending) return;
   if (!text) { secErr = secPicks.length ? "파일과 함께 보낼 말을 적어 주세요(예: 이 화면 설명해줘)." : "보낼 말을 적어 주세요."; render(); return; }
+  let sdir = secFolderIn.trim(); // 수정 목록 60번: 비서실에 지정한 폴더
+  if (sdir) { const c = folderOk(sdir); if (!c.ok) { secFolderWhy = c.why; render(); return; } sdir = c.dir; }
   if (!live) { secErr = "예시 자료라 보내지 않아요."; render(); return; }
   secSending = true; secErr = ""; render();
   const at = kst(new Date()), id = rid("");
@@ -1223,9 +1232,11 @@ async function sendSec(ev) {
     const pks = secPicks.slice(); // 총괄 대화와 같은 첨부 저장소·같은 모양(조각 나눠 올리기, 여러 개)
     const atts = pks.length ? await upPicks(id, pks, await readPicks(pks), {}, null) : [];
     const attach = atts[0] || null, more = atts.length > 1 ? { attaches: atts } : {};
-    await putOnce(`${SEC_TALK}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more }, `비서 대화: ${id}`, G, "id");
+    await putOnce(`${SEC_TALK}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more, ...(sdir ? { folder: sdir } : {}) }, `비서 대화: ${id}`, G, "id");
     secPicks = []; secPickWhy = "";
-    secPend.push({ id, text, at, ...(attach ? { attach: { name: attach.name } } : {}), ...(atts.length > 1 ? { attaches: atts.map((a) => ({ name: a.name })) } : {}) }); store.set("ieumV2SecPend", secPend.slice(-20));
+    if (sdir) { const i = folders.indexOf(sdir); if (i >= 0) folders.splice(i, 1); folders.unshift(sdir); folders.length = Math.min(folders.length, 8); store.set("ieumV2Folders", folders); }
+    secFolderIn = ""; secFolderWhy = "";
+    secPend.push({ id, text, at, ...(sdir ? { folder: sdir } : {}), ...(attach ? { attach: { name: attach.name } } : {}), ...(atts.length > 1 ? { attaches: atts.map((a) => ({ name: a.name })) } : {}) }); store.set("ieumV2SecPend", secPend.slice(-20));
     const cur = document.getElementById("smsg"); if (cur && cur.value === raw) cur.value = "";
     secBottom = true;
   } catch (e) { secErr = `보내지 못했어요 — ${String((e && e.message) || e).slice(0, 120)}`; }
@@ -1888,6 +1899,7 @@ function keep() {
   const draft = ta ? ta.value : null, focused = !!ta && doc.activeElement === ta;
   const sel = ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection] : null;
   const fw = doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.fwhy ? doc.activeElement : null, fwId = fw ? fw.id : null, fwSel = fw ? [fw.selectionStart, fw.selectionEnd, fw.scrollTop] : null; // '아니야' 이유 칸도 커서를 지킴
+  const sfd = doc.getElementById("sfdir"), sfdF = !!sfd && doc.activeElement === sfd, sfdSel = sfd ? [sfd.selectionStart, sfd.selectionEnd] : null; // 비서실 폴더 칸도 커서를 지킴
   const fd = doc.getElementById("fdir"), fdF = !!fd && doc.activeElement === fd, fdSel = fd ? [fd.selectionStart, fd.selectionEnd] : null; // 폴더 칸도 다시 그릴 때 커서를 지킴
   const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
   const px = window.scrollX, py = window.scrollY;
@@ -1896,6 +1908,7 @@ function keep() {
     for (const [id, t2, l2] of fsc) { const b = [...doc.querySelectorAll("[data-fchart]")].find((x) => x.dataset.fchart === id), s = b && b.querySelector(".fscroll"); if (s) { s.scrollTop = t2; s.scrollLeft = l2; } }
     const ta2 = doc.getElementById("msg"), ms2 = doc.getElementById("msgs");
     const fw2 = fwId ? doc.getElementById(fwId) : null; if (fw2) { try { fw2.focus({ preventScroll: true }); fw2.setSelectionRange(fwSel[0], fwSel[1]); fw2.scrollTop = fwSel[2]; } catch (e) {} }
+    const sfd2 = doc.getElementById("sfdir"); if (sfd2 && sfdF) { try { sfd2.focus({ preventScroll: true }); sfd2.setSelectionRange(sfdSel[0], sfdSel[1]); } catch (e) {} }
     const fd2 = doc.getElementById("fdir"); if (fd2 && fdF) { try { fd2.focus({ preventScroll: true }); fd2.setSelectionRange(fdSel[0], fdSel[1]); } catch (e) {} }
     if (ta2 && draft != null) {
       ta2.value = draft;
@@ -2096,7 +2109,7 @@ function takeFile(f, who, quiet = false) { // who: "sf"(총괄) | "ssf"(비서)
   if (sec) { secPicks = r.list; if (!quiet || (r.why && !secPickWhy)) secPickWhy = r.why; } else { picks = r.list; if (!quiet || (r.why && !pickWhy)) pickWhy = r.why; } // 여러 개 중 첫 번째로 막힌 이유를 보여 줌
   if (!quiet) render();
 }
-document.addEventListener("input", (e) => { if (e.target && e.target.id === "fdir") { folderIn = e.target.value; folderWhy = ""; } }); // 수정 목록 57번
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "fdir") { folderIn = e.target.value; folderWhy = ""; } else if (e.target && e.target.id === "sfdir") { secFolderIn = e.target.value; secFolderWhy = ""; } }); // 수정 목록 57번
 const formOf = (e) => { const f = e.target && e.target.closest && e.target.closest("#sf, #ssf"); return f ? f.id : document.getElementById("ssf") ? "ssf" : document.getElementById("sf") ? "sf" : null; };
 document.addEventListener("paste", (e) => {
   const id = e.target && e.target.id; if (id !== "msg" && id !== "smsg") return;
