@@ -644,6 +644,9 @@ function chartHtml(f) {
 ${sel ? `<div class="small" style="margin-top:6px"><b>${E(sel.n)}. ${E(sel.who)}</b> — ${E(sel.does)}<br>받는 것: ${E((sel.takes || []).join(", ") || "없음")} · 내는 것: ${E((sel.gives || []).map((g) => g.name + (g.shown ? "(보임)" : "")).join(", ") || "없음")}${fNav(d, sel)}</div>` : ""}
 ${errs.length + warns.length ? `<ul class="small" style="margin:6px 0 0;padding-left:1.2em">${[...errs, ...warns].map((i) => `<li class="${i.level === "err" ? "red" : ""}">${i.step != null ? E(i.step) + "번: " : ""}${E(i.text)}</li>`).join("")}</ul>` : ""}</div>`;
 }
+// 수정 목록 59번(성화 12/26 "아니야 이유를 길게 작성이 안됨"): 이유 칸을 한 줄 입력에서 여러 줄 칸으로, 300자 → 1500자. 쓰는 중인 글은 화면이 새로 그려져도 남김
+const FWHY_MAX = 1500, fwhyDraft = {};
+document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.fwhy) fwhyDraft[t.dataset.fwhy] = t.value; });
 function confirmHtml(f) {
   const c = f.confirm, s = fSent[f.id];
   const item = (i) => `<li>[${E(i.kind)}] ${E(i.text)}${i.quote ? ` <span class="muted">— "${E(i.quote)}"</span>` : ""}${i.quoteOk ? "" : ' <b class="red">근거 확인 안 됨</b>'}</li>`;
@@ -653,10 +656,10 @@ function confirmHtml(f) {
 <div class="grid" style="margin-top:6px"><div><b class="small">성화 말대로라면 끝나면 보일 장면</b>${list(c.scene)}</div><div><b class="small">총괄 계획서만 읽으면 보일 장면</b>${list(c.planScene)}</div></div>
 <div class="small" style="margin-top:6px"><b class="${c.same ? "" : "red"}">성화 말과 어긋나는 곳 ${c.same ? "없음" : (c.diffs || []).length + "개"}</b>${c.same ? "" : list(c.diffs)}</div>
 ${(c.adds || []).length ? `<div class="small" style="margin-top:6px"><b>총괄이 더 정한 것 ${c.adds.length}개</b> <span class="muted">(성화가 말하지 않은 세부 — '맞아'를 누르면 이것도 함께 승인돼요)</span>${list(c.adds)}</div>` : ""}
-${s && !s.err ? `<p class="small">${s.sending ? "보내는 중…" : `보냄 — '${s.ok ? "맞아" : "아니야"}' (${hm(s.at)})`}</p>` : `<div class="row" style="margin-top:6px"><button type="button" data-fok="${E(f.id)}">맞아</button><input id="fwhy-${E(f.id)}" placeholder="아니야면 이유(예: 대전이 아니라 서울)" style="flex:1;min-width:10em"><button type="button" data-fno="${E(f.id)}">아니야</button></div>${s && s.err ? `<p class="small red">${E(s.err)}</p>` : ""}`}</div>`;
+${s && !s.err ? `<p class="small">${s.sending ? "보내는 중…" : `보냄 — '${s.ok ? "맞아" : "아니야"}' (${hm(s.at)})`}</p>` : `<div style="margin-top:6px"><label for="fwhy-${E(f.id)}" class="small muted">아니야면 무엇이 다른지 적어 주세요(${FWHY_MAX}자까지 — 여러 줄로 길게 써도 돼요)</label><textarea id="fwhy-${E(f.id)}" data-fwhy="${E(f.id)}" maxlength="${FWHY_MAX}" placeholder="예: 대전이 아니라 서울. 그리고 2번은 빼고, 3번은 …" style="width:100%;min-height:84px;margin-top:4px">${E(fwhyDraft[f.id] || "")}</textarea><div class="row" style="margin-top:6px"><button type="button" data-fok="${E(f.id)}">맞아</button><button type="button" data-fno="${E(f.id)}">아니야(위 이유로)</button></div></div>${s && s.err ? `<p class="small red">${E(s.err)}</p>` : ""}`}</div>`;
 }
 async function sendConfirm(id, ok) {
-  const why = ok ? "" : mask(String((document.getElementById("fwhy-" + id) || {}).value || "").trim()).slice(0, 300);
+  const why = ok ? "" : mask(String((document.getElementById("fwhy-" + id) || {}).value || fwhyDraft[id] || "").trim()).slice(0, FWHY_MAX);
   if (!ok && !why) { fSent[id] = { err: "무엇이 다른지 이유 칸에 적어 주세요." }; render(); return; }
   const at = kst(new Date()), mid = rid(""), text = `[확인] ${id} ${ok ? "맞아" : "아니야"}${why ? " " + why : ""}`;
   fSent[id] = { ok, at, sending: true }; render();
@@ -1884,6 +1887,7 @@ function keep() {
   const doc = document, ta = doc.getElementById("msg"), ms = doc.getElementById("msgs");
   const draft = ta ? ta.value : null, focused = !!ta && doc.activeElement === ta;
   const sel = ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection] : null;
+  const fw = doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.fwhy ? doc.activeElement : null, fwId = fw ? fw.id : null, fwSel = fw ? [fw.selectionStart, fw.selectionEnd, fw.scrollTop] : null; // '아니야' 이유 칸도 커서를 지킴
   const fd = doc.getElementById("fdir"), fdF = !!fd && doc.activeElement === fd, fdSel = fd ? [fd.selectionStart, fd.selectionEnd] : null; // 폴더 칸도 다시 그릴 때 커서를 지킴
   const atEnd = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 4, top = ms ? ms.scrollTop : 0;
   const px = window.scrollX, py = window.scrollY;
@@ -1891,6 +1895,7 @@ function keep() {
   return () => {
     for (const [id, t2, l2] of fsc) { const b = [...doc.querySelectorAll("[data-fchart]")].find((x) => x.dataset.fchart === id), s = b && b.querySelector(".fscroll"); if (s) { s.scrollTop = t2; s.scrollLeft = l2; } }
     const ta2 = doc.getElementById("msg"), ms2 = doc.getElementById("msgs");
+    const fw2 = fwId ? doc.getElementById(fwId) : null; if (fw2) { try { fw2.focus({ preventScroll: true }); fw2.setSelectionRange(fwSel[0], fwSel[1]); fw2.scrollTop = fwSel[2]; } catch (e) {} }
     const fd2 = doc.getElementById("fdir"); if (fd2 && fdF) { try { fd2.focus({ preventScroll: true }); fd2.setSelectionRange(fdSel[0], fdSel[1]); } catch (e) {} }
     if (ta2 && draft != null) {
       ta2.value = draft;
