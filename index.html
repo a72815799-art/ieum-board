@@ -182,8 +182,34 @@ function checkFile({ name, size }) {
   return { ok: true };
 }
 function attachPath(id, name, prefix = "") { const m = String(id).match(/^(\d{4})(\d{2})\d{2}-/); return `첨부/${m ? m[1] + "-" + m[2] : "기타"}/${String(id).replace(/[^0-9A-Za-z_-]/g, "")}/${prefix}${safeName(name)}.json`; }
-const okAttPath = (p) => /^첨부\/(?:\d{4}-\d{2}|기타)\/[0-9A-Za-z_-]+\/(?:답\/)?[^/]{1,100}\.json$/.test(String(p || ""));
+const okAttPath = (p) => /^첨부\/(?:\d{4}-\d{2}|기타)\/[0-9A-Za-z_-]+\/(?:답\/|[2-9]\/)?[^/]{1,100}\.json$/.test(String(p || ""));
 const partPath = (p, i) => String(p).replace(/[^/]+$/, "") + `조각/${i}.json`;
+// 수정 목록 56번(성화 12/26 "파일 첨부 갯수 늘려줘"): 한 번에 여러 파일 — 첫 파일은 예전 자리, 둘째부터는 '<번호>/' 아래(이름·조각 폴더가 겹치지 않게). 값은 src/attach.mjs와 같음
+const AT_MAXN = 5, AT_TOTAL = 12 * 1024 * 1024;
+const pickPrefix = (i) => (i ? `${i + 1}/` : "");
+const attsOf = (t) => (t && Array.isArray(t.attaches) && t.attaches.length ? t.attaches : t && t.attach ? [t.attach] : []);
+function addPick(list, pk) { // → {list, why}
+  if (list.length >= AT_MAXN) return { list, why: `파일은 한 번에 ${AT_MAXN}개까지 붙일 수 있어요.` };
+  if (list.reduce((s, x) => s + x.size, 0) + pk.size > AT_TOTAL) return { list, why: `붙인 파일을 모두 합쳐 ${kb(AT_TOTAL)}까지 보낼 수 있어요.` };
+  return { list: [...list, pk], why: "" };
+}
+async function readPicks(pks) { const d = []; for (const pk of pks) { const u8 = new Uint8Array(await pk.file.arrayBuffer()); if (u8.length !== pk.size) throw new Error("파일을 다시 읽지 못했어요(고른 뒤 바뀜)"); d.push({ u8, h: await sha256hex(u8) }); } return d; }
+// 고른 파일들을 첨부 저장소에 올림 → [{name,size,path}]. 같은 저장소에 동시에 쓰면 부딪혀 한 조각씩 차례로. 끊긴 뒤 다시 보내면 올린 조각은 건너뜀(up[k] = 다음 조각 번호)
+async function upPicks(id, pks, datas, up, say) {
+  const out = [];
+  for (let k = 0; k < pks.length; k++) {
+    const pk = pks[k], { u8, h } = datas[k], ap = attachPath(id, pk.name, pickPrefix(k)), parts = Math.ceil(u8.length / AT.part);
+    const rec = { id, name: safeName(pk.name), type: AT.types[extOf(pk.name)], size: u8.length, sha256: h, by: "성화(새 현황판)", ...(parts > 1 ? { parts } : { b64: toB64(u8) }) };
+    for (let i = up[k] || 0; parts > 1 && i < parts; i++) {
+      if (say) say(k, i, parts);
+      await putOnce(partPath(ap, i), { id, part: i, sha256: h, b64: toB64(u8.subarray(i * AT.part, (i + 1) * AT.part)) }, `첨부 조각: ${id} ${i + 1}/${parts}`, ATW, "sha256");
+      up[k] = i + 1;
+    }
+    await putOnce(ap, rec, `첨부: ${id} ${rec.name}`, ATW, "sha256");
+    out.push({ name: rec.name, size: rec.size, path: ap });
+  }
+  return out;
+}
 function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 async function sha256hex(u8) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", u8)); return Array.from(h, (b) => b.toString(16).padStart(2, "0")).join(""); }
 const SENSITIVE = [/sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{20,}/g, /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g, /AKIA[0-9A-Z]{16}/g, /AIza[0-9A-Za-z_-]{35}/g, /\b\d{6}-?[1-4]\d{6}\b/g, /(?:\b0|\+82[-. ]?)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b/g, /\b0(?:2|[3-6][1-5])[-. ]?\d{3,4}[-. ]?\d{4}\b/g, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g];
@@ -269,8 +295,8 @@ function rcutBar() {
 let showCut = false, cutArm = 0; // 화면 비우기: 숨긴 카드 보기, 한 번 더 눌러야 비움
 let openBk = null; const drafts = {}; // 대표실: 펼친 숫자 칸, 카드별로 적던 글(다시 그려도 남게)
 let clrArm = 0, lastHid = null; // 검토 12/21: 비우기는 한 번 더 눌러야 · 방금 숨긴 말 되돌리기({ id, at } — 15초 동안만 보임)
-let secPicked = null, secPickWhy = ""; // 수정 목록 53번: 비서 대화 첨부
-let picked = null, pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
+let secPicks = [], secPickWhy = ""; // 수정 목록 53번: 비서 대화 첨부
+let picks = [], pickWhy = "", draftId = null; const opened = {}; // 카드 75: 고른 파일·보낼 번호(성공할 때까지 같음)·연 첨부
 const sent = store.get("ieumV2Sent") || {};
 const pend = store.get("ieumV2Pend") || [];
 
@@ -1060,14 +1086,14 @@ function chat() {
   const memoErr = (t) => { const st = memoState[t.id]; return st && st.err && !memoDone(t.id) ? `<div class="small red" role="alert">${E(st.err)}</div>` : ""; };
   const item = (t) => { const hid = hiddenTurn(t), btn = hid ? (okHideId(t.id) ? `<button type="button" data-unhide="${E(t.id)}">다시 보이기</button>` : "") : `<button type="button" data-hide="${E(t.id)}">지우기</button>`, fs = Array.isArray(t.files) ? t.files.slice(0, 1) : [];
     return t.kind === "알림" ? `<div class="m al${hid ? " hid" : ""}"><div class="meta"><span>알림 · ${hm(t.at)}${hid ? " · 숨김" : ""}</span>${btn}</div><div class="a">${link(t.text)}</div>${hid ? "" : flowOuts(flowOfReport(t.text))}</div>`
-    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attHtml(t.attach)}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
+    : `<div class="m${hid ? " hid" : ""}"><div class="meta"><span>${hm(t.at)} · ${E(t.status || "")}${hid ? " · 숨김" : ""}</span><span class="row">${okMemoId(t.id) ? memoBtn(t) : ""}${btn}</span></div>${memoErr(t)}<div class="u">${E(t.user)}</div>${attsOf(t).map((a) => attHtml(a)).join("")}${t.answer ? `<div class="a md">${mdHtml(t.answer)}</div>${fs.map((f) => attHtml(f, "총괄이 보낸 파일")).join("")}` : `<div class="a muted">총괄이 답하는 중…</div>`}${rejHtml(t)}</div>`; };
   return `<div class="row" style="justify-content:space-between"><h3>총괄에게 말하기</h3><div class="row"><button type="button" id="clr">${clrArm ? "정말 비울까요? 한 번 더 누르세요" : "대화 비우기"}</button><button type="button" id="shh" aria-pressed="${showHidden}">${showHidden ? "숨긴 것 감추기" : "숨긴 것 보기"}</button></div></div>
 <p class="small muted">지우기·비우기는 화면에서만 숨겨요. 원본 대화는 그대로 남고, 숨긴 것 보기에서 하나씩 다시 보이게 할 수 있어요.</p>
 ${lastHid && !showHidden && Date.now() - lastHid.at < 15000 ? `<p class="small" role="status">말 1개를 숨겼어요. <button type="button" id="undohide">되돌리기</button></p>` : ""}
-<div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${p.attach ? `<div class="att small">📎 ${E(p.attach.name)} · ${kb(p.attach.size)}</div>` : ""}</div>`).join("")}</div>
+<div class="msgs" id="msgs">${shown.map(item).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 총괄에게 넘기는 중</span></div><div class="u">${E(p.text)}</div>${attsOf(p).map((a) => `<div class="att small">📎 ${E(a.name)} · ${kb(a.size)}</div>`).join("")}</div>`).join("")}</div>
 <form id="sf" style="margin-top:10px"><div class="row" style="justify-content:space-between"><label for="msg" class="small muted">지시나 질문(2000자까지)</label><span id="cnt" class="small muted" aria-live="polite">0 / ${MAXLEN}</span></div><textarea id="msg" maxlength="${MAXLEN}"></textarea>
-<div class="row" style="margin-top:6px"><input type="file" id="af" class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picked ? `<span class="chip">📎 ${E(picked.name)} · ${kb(picked.size)} <button type="button" id="afx" ${sending ? "disabled" : ""} aria-label="첨부 ${E(picked.name)} 빼기">빼기</button></span>` : ""}</div>
-${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 하나: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), ${kb(AT.max)}까지. 화면 캡처는 입력 칸에 붙여넣기(Ctrl+V), 파일은 여기로 끌어다 놓아도 돼요. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
+<div class="row" style="margin-top:6px"><input type="file" id="af" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="afb" ${sending ? "disabled" : ""}>📎 파일 붙이기</button>${picks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-afx="${i}" ${sending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
+${pickWhy ? `<p class="small red" role="alert">${E(pickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 0">파일 ${AT_MAXN}개까지: 그림(PNG·JPG)·PDF·글(TXT·MD·CSV), 하나에 ${kb(AT.max)}·모두 합쳐 ${kb(AT_TOTAL)}까지. 화면 캡처는 입력 칸에 붙여넣기(Ctrl+V), 파일은 여기로 끌어다 놓아도 돼요. <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
 <div class="row" style="justify-content:flex-end;margin-top:6px"><span id="sfn" class="small muted" style="flex:1">Enter로 보내기 · Shift+Enter 줄바꿈</span><button type="submit" id="sfb" ${sending ? "disabled" : ""}>${sending ? "보내는 중…" : "보내기"}</button></div><p id="sferr" class="small red" role="alert" style="margin:4px 0 0"></p></form>`;
 }
 // 첨부 한 개: 아직 안 열었으면 [열기], 열었으면 [내려받기]·[새 창에서 열기](그림은 미리 보기)
@@ -1132,38 +1158,32 @@ function secBox() {
   const mine = secPend.filter((p) => !((c && c.turns) || []).some((t) => t.id === p.id) && Date.now() - Date.parse(p.at || 0) < 30 * 60000 && !(cutT && Date.parse(p.at || 0) <= cutT));
   const last = ((c && c.turns) || []).slice(-1)[0];
   const calOk = last && /일정 \d+건 읽음/.test(last.calendar || "");
-  const one = (t) => `<div class="m${t.kind === "브리핑" ? " al" : ""}"><div class="meta"><span>${hm(t.at)} · ${t.kind === "브리핑" ? "매일 브리핑" : "비서 답"} · ${E(t.model || "Gemini")}${t.searched ? " · 조회함" : ""}</span></div>${t.user ? `<div class="u">${E(t.user)}${t.attach ? ` <span class="chip">📎 ${E(t.attach.name)}</span>` : ""}</div>` : ""}<div class="a md${t.ok === false ? " red" : ""}">${mdHtml(t.answer || "")}</div>${t.saved ? `<div class="small" style="margin-top:4px"><b>저장</b> ${E(t.saved)}</div>` : ""}${(t.sources || []).length ? `<div class="small muted">조회: ${E(t.sources.join(" · "))}</div>` : ""}${t.note ? `<div class="small muted">${E(t.note)}</div>` : ""}</div>`;
+  const one = (t) => `<div class="m${t.kind === "브리핑" ? " al" : ""}"><div class="meta"><span>${hm(t.at)} · ${t.kind === "브리핑" ? "매일 브리핑" : "비서 답"} · ${E(t.model || "Gemini")}${t.searched ? " · 조회함" : ""}</span></div>${t.user ? `<div class="u">${E(t.user)}${attsOf(t).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}</div>` : ""}<div class="a md${t.ok === false ? " red" : ""}">${mdHtml(t.answer || "")}</div>${t.saved ? `<div class="small" style="margin-top:4px"><b>저장</b> ${E(t.saved)}</div>` : ""}${(t.sources || []).length ? `<div class="small muted">조회: ${E(t.sources.join(" · "))}</div>` : ""}${t.note ? `<div class="small muted">${E(t.note)}</div>` : ""}</div>`;
   const items = it && Array.isArray(it.items) ? it.items : [];
   return `<section class="pn"><h3>비서에게 말하기 <span class="muted small">Gemini · 읽고 답하기만(카드·일정을 바꾸지 않음)</span></h3>
 <p class="small muted" style="margin:4px 0 0">날씨·환율·유가 같은 시세·뉴스 제목은 이음랩 프로그램이 가져와 Gemini가 정리해요. "내일부터 환율도 보고해, 엔화는 빼고"처럼 말하면 매일 브리핑 항목이 바뀌어요.</p>
 <div class="row small" style="margin-top:6px"><b>매일 브리핑(${E((it && it.time) || "07:00")})</b>${items.length ? items.map((x) => `<span class="tag">${E(x)}</span>`).join("") : `<span class="muted">항목 없음</span>`}<span class="muted">· 캘린더 ${last ? (calOk ? "연결됨" : "연결 안 됨") : "확인 전"}</span></div>
-<div class="msgs" id="smsgs" style="margin-top:8px">${turns.map(one).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 비서가 답하는 중</span></div><div class="u">${E(p.text)}${p.attach ? ` <span class="chip">📎 ${E(p.attach.name)}</span>` : ""}</div></div>`).join("")}</div>
+<div class="msgs" id="smsgs" style="margin-top:8px">${turns.map(one).join("") || `<p class="muted">대화가 없어요.</p>`}${mine.map((p) => `<div class="m"><div class="meta"><span>${hm(p.at)} · 보냄 — 비서가 답하는 중</span></div><div class="u">${E(p.text)}${attsOf(p).map((a) => ` <span class="chip">📎 ${E(a.name)}</span>`).join("")}</div></div>`).join("")}</div>
 <form id="ssf" style="margin-top:10px"><label for="smsg" class="small muted">비서에게 할 말(1000자까지)</label><textarea id="smsg" maxlength="1000" style="min-height:64px" placeholder="예: 오늘 일정 알려줘 / 지금 서울 날씨 / 내일부터 유가도 브리핑에 넣어줘"></textarea>
-<div class="row" style="margin-top:6px"><input type="file" id="saf" class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="safb" ${secSending ? "disabled" : ""}>📎 파일 붙이기</button>${secPicked ? `<span class="chip">📎 ${E(secPicked.name)} · ${kb(secPicked.size)} <button type="button" id="safx" ${secSending ? "disabled" : ""} aria-label="첨부 ${E(secPicked.name)} 빼기">빼기</button></span>` : ""}</div>
-${secPickWhy ? `<p class="small red" role="alert">${E(secPickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 6px">화면 캡처는 붙여넣기(Ctrl+V), 파일은 끌어다 놓기. 붙인 파일은 Gemini(구글)로 보내져요 — <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
+<div class="row" style="margin-top:6px"><input type="file" id="saf" multiple class="vh" tabindex="-1" aria-hidden="true" accept="${Object.keys(AT.types).map((x) => "." + x).join(",")}"><button type="button" id="safb" ${secSending ? "disabled" : ""}>📎 파일 붙이기</button>${secPicks.map((p, i) => `<span class="chip">📎 ${E(p.name)} · ${kb(p.size)} <button type="button" data-safx="${i}" ${secSending ? "disabled" : ""} aria-label="첨부 ${E(p.name)} 빼기">빼기</button></span>`).join("")}</div>
+${secPickWhy ? `<p class="small red" role="alert">${E(secPickWhy)}</p>` : ""}<p class="small muted" style="margin:4px 0 6px">파일 ${AT_MAXN}개까지(모두 합쳐 ${kb(AT_TOTAL)}). 화면 캡처는 붙여넣기(Ctrl+V), 파일은 끌어다 놓기. 붙인 파일은 Gemini(구글)로 보내져요 — <b>실제 내담자 자료·비밀번호·키가 든 파일은 올리지 마세요.</b></p>
 <div class="row"><button type="submit" id="ssfb" ${secSending ? "disabled" : ""}>${secSending ? "보내는 중…" : "비서에게 보내기"}</button><span class="small ${secErr ? "red" : "muted"}" id="ssfn" ${secErr ? 'role="alert"' : ""}>${E(secErr || "답은 보통 5~20초 걸려요.")}</span></div></form></section>`;
 }
 async function sendSec(ev) {
   ev.preventDefault();
   const ta = document.getElementById("smsg"), raw = ta ? ta.value : "", text = mask(raw.trim()).slice(0, 1000);
   if (secSending) return;
-  if (!text) { secErr = secPicked ? "파일과 함께 보낼 말을 적어 주세요(예: 이 화면 설명해줘)." : "보낼 말을 적어 주세요."; render(); return; }
+  if (!text) { secErr = secPicks.length ? "파일과 함께 보낼 말을 적어 주세요(예: 이 화면 설명해줘)." : "보낼 말을 적어 주세요."; render(); return; }
   if (!live) { secErr = "예시 자료라 보내지 않아요."; render(); return; }
   secSending = true; secErr = ""; render();
   const at = kst(new Date()), id = rid("");
   try {
-    const pk = secPicked; let attach = null;
-    if (pk) { // 총괄 대화와 같은 첨부 저장소·같은 모양(조각 나눠 올리기)
-      const u8 = new Uint8Array(await pk.file.arrayBuffer()); if (u8.length !== pk.size) throw new Error("파일을 다시 읽지 못했어요(고른 뒤 바뀜)");
-      const h = await sha256hex(u8), ap = attachPath(id, pk.name), parts = Math.ceil(u8.length / AT.part);
-      const rec = { id, name: safeName(pk.name), type: AT.types[extOf(pk.name)], size: u8.length, sha256: h, by: "성화(새 현황판)", ...(parts > 1 ? { parts } : { b64: toB64(u8) }) };
-      for (let i = 0; parts > 1 && i < parts; i++) await putOnce(partPath(ap, i), { id, part: i, sha256: h, b64: toB64(u8.subarray(i * AT.part, (i + 1) * AT.part)) }, `첨부 조각: ${id} ${i + 1}/${parts}`, ATW, "sha256");
-      await putOnce(ap, rec, `첨부: ${id} ${rec.name}`, ATW, "sha256");
-      attach = { name: rec.name, size: rec.size, path: ap };
-    }
-    await putOnce(`${SEC_TALK}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}) }, `비서 대화: ${id}`, G, "id");
-    secPicked = null; secPickWhy = "";
-    secPend.push({ id, text, at, ...(attach ? { attach: { name: attach.name } } : {}) }); store.set("ieumV2SecPend", secPend.slice(-20));
+    const pks = secPicks.slice(); // 총괄 대화와 같은 첨부 저장소·같은 모양(조각 나눠 올리기, 여러 개)
+    const atts = pks.length ? await upPicks(id, pks, await readPicks(pks), {}, null) : [];
+    const attach = atts[0] || null, more = atts.length > 1 ? { attaches: atts } : {};
+    await putOnce(`${SEC_TALK}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more }, `비서 대화: ${id}`, G, "id");
+    secPicks = []; secPickWhy = "";
+    secPend.push({ id, text, at, ...(attach ? { attach: { name: attach.name } } : {}), ...(atts.length > 1 ? { attaches: atts.map((a) => ({ name: a.name })) } : {}) }); store.set("ieumV2SecPend", secPend.slice(-20));
     const cur = document.getElementById("smsg"); if (cur && cur.value === raw) cur.value = "";
     secBottom = true;
   } catch (e) { secErr = `보내지 못했어요 — ${String((e && e.message) || e).slice(0, 120)}`; }
@@ -1921,37 +1941,26 @@ async function send(ev) {
   const ta = document.getElementById("msg"), btn = document.getElementById("sfb"), n = document.getElementById("sfn");
   const raw = ta.value, text = mask(raw.trim()).slice(0, MAXLEN);
   const er = document.getElementById("sferr") || n; if (er !== n) er.textContent = ""; // 오류는 따로 된 줄에(안내 글을 덮지 않음 — 검토 12/21)
-  if (!text) { er.textContent = picked ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
+  if (!text) { er.textContent = picks.length ? "파일과 함께 보낼 말을 적어 주세요(예: 이 그림에 뭐가 있어?)." : "보낼 말을 적어 주세요."; return; }
   if (!live) { er.textContent = "예시 자료라 보내지 않아요."; return; }
   if (sending) return;
-  const pk = picked;
-  if (pk) { const c = checkFile(pk); if (!c.ok) { n.textContent = c.why; return; } }
+  const pks = picks.slice(), pk = pks.length;
+  for (const p of pks) { const c = checkFile(p); if (!c.ok) { n.textContent = c.why; return; } }
   sending = true; btn.disabled = true; n.textContent = pk ? "파일 올리는 중…" : "보내는 중…";
   // 카드 75: 같은 글·같은 파일을 다시 보내면 같은 번호 — 끊긴 뒤 다시 보내도 첨부·말이 하나씩만.
   // 글이나 파일을 바꿨으면 새 번호(앞의 것이 올라갔더라도 바꾼 내용이 사라지지 않게 — Codex 1회차 3)
   const at = kst(new Date());
   let id = null;
   try {
-    let u8 = null, h = "";
-    if (pk) { u8 = new Uint8Array(await pk.file.arrayBuffer()); if (u8.length !== pk.size) throw new Error("파일을 다시 읽지 못했어요(고른 뒤 바뀜)"); h = await sha256hex(u8); }
-    if (!(draftId && draftId.text === text && draftId.sha === h)) draftId = { id: rid(""), text, sha: h };
+    const datas = pk ? await readPicks(pks) : [], h = datas.map((d) => d.h).join(",");
+    if (!(draftId && draftId.text === text && draftId.sha === h)) draftId = { id: rid(""), text, sha: h, up: {} };
     id = draftId.id;
-    let attach = null;
-    if (pk) {
-      const ap = attachPath(id, pk.name), parts = Math.ceil(u8.length / AT.part);
-      const rec = { id, name: safeName(pk.name), type: AT.types[extOf(pk.name)], size: u8.length, sha256: h, by: "성화(새 현황판)", ...(parts > 1 ? { parts } : { b64: toB64(u8) }) };
-      // 같은 저장소에 동시에 쓰면 부딪혀 한 조각씩 차례로. 끊긴 뒤 다시 보내면 올린 조각은 건너뛴다
-      for (let i = draftId.up || 0; parts > 1 && i < parts; i++) {
-        const n2 = document.getElementById("sfn"); if (n2) n2.textContent = `파일 올리는 중… ${i + 1}/${parts} (창을 닫지 마세요)`;
-        await putOnce(partPath(ap, i), { id, part: i, sha256: h, b64: toB64(u8.subarray(i * AT.part, (i + 1) * AT.part)) }, `첨부 조각: ${id} ${i + 1}/${parts}`, ATW, "sha256");
-        draftId.up = i + 1;
-      }
-      await putOnce(ap, rec, `첨부: ${id} ${rec.name}`, ATW, "sha256");
-      attach = { name: rec.name, size: rec.size, path: ap };
-    }
-    await putOnce(`${P.talk}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}) }, `총괄 대화: ${id}`, G, "id");
-    draftId = null; picked = null; pickWhy = "";
-    pend.push({ id, text, at, ...(attach ? { attach } : {}) }); store.set("ieumV2Pend", pend.slice(-20)); // 보내는 동안 새로 고침이 입력 칸을 갈아 끼웠을 수 있어 지금 칸을 비운다(그사이 다른 글을 쓰기 시작했으면 그대로 둠)
+    // 수정 목록 56번: 파일 여러 개 — 말 파일의 attach는 첫 파일(예전 모양 그대로), attaches는 전부(둘 이상일 때만)
+    const atts = pk ? await upPicks(id, pks, datas, draftId.up, (k, i, parts) => { const n2 = document.getElementById("sfn"); if (n2) n2.textContent = `파일 올리는 중… ${pk > 1 ? `${k + 1}/${pk}번째 파일 ` : ""}${i + 1}/${parts} (창을 닫지 마세요)`; }) : [];
+    const attach = atts[0] || null, more = atts.length > 1 ? { attaches: atts } : {};
+    await putOnce(`${P.talk}/${id}.json`, { id, text, sentAt: at, by: "성화(새 현황판)", ...(attach ? { attach } : {}), ...more }, `총괄 대화: ${id}`, G, "id");
+    draftId = null; picks = []; pickWhy = "";
+    pend.push({ id, text, at, ...(attach ? { attach } : {}), ...more }); store.set("ieumV2Pend", pend.slice(-20)); // 보내는 동안 새로 고침이 입력 칸을 갈아 끼웠을 수 있어 지금 칸을 비운다(그사이 다른 글을 쓰기 시작했으면 그대로 둠)
     const cur = document.getElementById("msg"); if (cur && cur.value === raw) cur.value = ""; sending = false; toBottom = true; render();
   } catch (e) { sending = false; const b2 = document.getElementById("sfb"), n2 = document.getElementById("sfn"); if (b2) b2.disabled = false; if (n2) n2.textContent = `보내지 못함 — ${e.message || e}. 글${pk ? "과 파일" : ""}은 그대로 있어요. 다시 보내도 두 번 가지 않아요.`; }
 }
@@ -1993,12 +2002,12 @@ document.addEventListener("click", (e) => {
   else if (t.id === "undohide") { if (lastHid) unhide(lastHid.id); }
   else if (t.dataset.memo) { t.disabled = true; toMemo(t.dataset.memo); }
   else if (t.id === "clr") { if (clrArm && Date.now() - clrArm < 5000) clearAll(); else { const at = clrArm = Date.now(); render(); setTimeout(() => { if (clrArm === at) { clrArm = 0; render(); } }, 5000); } }
-  else if ((t.id === "afb" || t.id === "afx") && sending) return; // 보내는 중에는 첨부를 바꾸지 않음(Codex 1회차 6)
+  else if ((t.id === "afb" || t.dataset.afx != null) && sending) return; // 보내는 중에는 첨부를 바꾸지 않음(Codex 1회차 6)
   else if (t.id === "afb") { if (!live) { pickWhy = "예시 자료라 파일을 붙이지 않아요."; render(); return; } const f = document.getElementById("af"); if (f) { f.value = ""; f.click(); } }
-  else if (t.id === "afx") { picked = null; pickWhy = ""; render(); }
-  else if ((t.id === "safb" || t.id === "safx") && secSending) return;
+  else if (t.dataset.afx != null) { picks = picks.filter((_, i) => i !== +t.dataset.afx); pickWhy = ""; render(); }
+  else if ((t.id === "safb" || t.dataset.safx != null) && secSending) return;
   else if (t.id === "safb") { if (!live) { secPickWhy = "예시 자료라 파일을 붙이지 않아요."; render(); return; } const f = document.getElementById("saf"); if (f) { f.value = ""; f.click(); } }
-  else if (t.id === "safx") { secPicked = null; secPickWhy = ""; render(); }
+  else if (t.dataset.safx != null) { secPicks = secPicks.filter((_, i) => i !== +t.dataset.safx); secPickWhy = ""; render(); }
   else if (t.dataset.fhide) { const id = t.dataset.fhide; if (goneArm && goneArm.id === id && Date.now() - goneArm.at < 8000) itemHide("업무", id, true); else { goneArm = { id, at: Date.now() }; render(); } }
   else if (t.dataset.fback) itemHide("업무", t.dataset.fback, false);
   else if (t.dataset.chide) { const id = "C" + t.dataset.chide; if (goneArm && goneArm.id === id && Date.now() - goneArm.at < 8000) itemHide("카드", t.dataset.chide, true); else { goneArm = { id, at: Date.now() }; render(); } }
@@ -2025,36 +2034,35 @@ function upCnt() { const ta = document.getElementById("msg"), c = document.getEl
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "msg") upCnt(); });
 // 카드 75: 파일 고르기 — 받지 않는 종류·한도 넘음은 고를 때 바로 알리고 붙이지 않는다
 // 수정 목록 53번(성화 12/25 "화면 캡쳐하여 메세지 창에 붙여넣기 · 끌어다 놓으면 첨부"): 붙여넣은 그림·끌어다 놓은 파일을 고른 파일과 똑같이 다룬다
-function takeFile(f, who) { // who: "sf"(총괄) | "ssf"(비서)
+function takeFiles(fs0, who) { if (who === "ssf") secPickWhy = ""; else pickWhy = ""; for (const f of [...(fs0 || [])]) takeFile(f, who, true); render(); } // 수정 목록 56번: 여러 개를 한꺼번에
+function takeFile(f, who, quiet = false) { // who: "sf"(총괄) | "ssf"(비서)
   if (!f) return;
   const sec = who === "ssf"; if (sec ? secSending : sending) return;
   let name = safeName(f.name || "");
   if (!extOf(name) || /^image\.(png|jpe?g)$/i.test(f.name || "")) { const x = { "image/png": "png", "image/jpeg": "jpg" }[f.type]; if (x) name = `캡처-${stampOf(kst(new Date())).slice(9)}.${x}`; } // 화면 캡처는 이름이 없거나 image.png — 시각을 붙인 이름으로
   const why = !live ? "예시 자료라 파일을 붙이지 않아요." : (() => { const c = checkFile({ name, size: f.size }); return c.ok ? "" : c.why; })();
   const pk = why ? null : { file: f, name, size: f.size };
-  if (sec) { if (pk) secPicked = pk; secPickWhy = why; } else { if (pk) picked = pk; pickWhy = why; }
-  render();
+  const r = pk ? addPick(sec ? secPicks : picks, pk) : { list: sec ? secPicks : picks, why };
+  if (sec) { secPicks = r.list; if (!quiet || (r.why && !secPickWhy)) secPickWhy = r.why; } else { picks = r.list; if (!quiet || (r.why && !pickWhy)) pickWhy = r.why; } // 여러 개 중 첫 번째로 막힌 이유를 보여 줌
+  if (!quiet) render();
 }
 const formOf = (e) => { const f = e.target && e.target.closest && e.target.closest("#sf, #ssf"); return f ? f.id : document.getElementById("ssf") ? "ssf" : document.getElementById("sf") ? "sf" : null; };
 document.addEventListener("paste", (e) => {
   const id = e.target && e.target.id; if (id !== "msg" && id !== "smsg") return;
-  const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (!f) return; // 글만 붙여넣을 때는 그대로
-  e.preventDefault(); takeFile(f, id === "smsg" ? "ssf" : "sf");
+  const fl = e.clipboardData && e.clipboardData.files; if (!fl || !fl.length) return; // 글만 붙여넣을 때는 그대로
+  e.preventDefault(); takeFiles(fl, id === "smsg" ? "ssf" : "sf");
 });
 const hasFiles = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));
 document.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); const f = e.target.closest && e.target.closest("#sf, #ssf"); document.querySelectorAll(".dropon").forEach((x) => x !== f && x.classList.remove("dropon")); if (f) f.classList.add("dropon"); } });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.querySelectorAll(".dropon").forEach((x) => x.classList.remove("dropon")); });
 document.addEventListener("drop", (e) => { // 파일을 창에 떨어뜨리면 브라우저가 그 파일로 넘어가 버리므로 항상 막고, 대화 칸이 있는 방에서만 붙인다
   if (!hasFiles(e)) return; e.preventDefault(); document.querySelectorAll(".dropon").forEach((x) => x.classList.remove("dropon"));
-  const who = formOf(e), f = e.dataTransfer.files && e.dataTransfer.files[0]; if (who && f) takeFile(f, who);
+  const who = formOf(e), fl = e.dataTransfer.files; if (who && fl && fl.length) takeFiles(fl, who);
 });
 document.addEventListener("change", (e) => {
-  if (e.target && e.target.id === "saf") { const f = e.target.files && e.target.files[0]; if (f) takeFile(f, "ssf"); return; }
+  if (e.target && e.target.id === "saf") { takeFiles(e.target.files, "ssf"); return; }
   if (!e.target || e.target.id !== "af" || sending) return;
-  const f = e.target.files && e.target.files[0]; if (!f) return;
-  const c = checkFile({ name: f.name, size: f.size });
-  if (c.ok) { picked = { file: f, name: safeName(f.name), size: f.size }; pickWhy = ""; } else { pickWhy = c.why; }
-  render();
+  takeFiles(e.target.files, "sf");
 });
 // Enter로 보내기(12/24부터, 그전엔 Ctrl+Enter). Shift+Enter는 줄바꿈. 한글 조합 중이면 조합이 끝난 뒤 한 번만 보낸다.
 let afterIme = false;
